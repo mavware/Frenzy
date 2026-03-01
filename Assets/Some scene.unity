@@ -149,7 +149,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 74cff07d825a94c469346ed6564cb602, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 20
+  radius: 30
+  oceanFloorDepth: 2
   showGizmo: 0
 --- !u!4 &164487145
 Transform:
@@ -453,10 +454,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   maxSizeTier: 5
-  bossTier: 5
+  bossTierBase: 3
   gameOverPanel: {fileID: 0}
   victoryPanel: {fileID: 0}
   aiFishPrefabForSetup: {fileID: 4534516062064806840, guid: 5530db5cda8fb4eee883944407eb25cb, type: 3}
+  aiBirdPrefabForSetup: {fileID: 7153451928232487061, guid: cec73ea74426649db9f6ed82489531f4, type: 3}
 --- !u!4 &1151581645
 Transform:
   m_ObjectHideFlags: 0
@@ -501,7 +503,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 40, y: 40, z: 40}
+  m_LocalScale: {x: 60, y: 60, z: 60}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 164487145}
@@ -615,7 +617,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   globe: {fileID: 164487144}
   aiFishPrefab: {fileID: 4534516062064806840, guid: 5530db5cda8fb4eee883944407eb25cb, type: 3}
-  tierCounts: 0800000006000000040000000200000001000000
   respawnDelay: 2
   maintainPopulation: 1
 --- !u!4 &1683337423
@@ -668,7 +669,7 @@ MonoBehaviour:
   followTarget: {fileID: 2090581465}
   globeCenter: {fileID: 164487145}
   globeArena: {fileID: 0}
-  heightAboveGlobe: 25
+  heightAboveGlobe: 35
   distancePerPlayerScale: 2
   offsetBehindDegrees: 5
   extraOffsetPerPlayerScale: 4
@@ -950,7 +951,8 @@ MonoBehaviour:
   turnSpeed: 180
   dashSpeed: 14
   dashDuration: 0.25
-  dashCooldown: 1
+  jumpHeight: 2.5
+  jumpDuration: 0.4
   eatCooldown: 0.2
   spawnInvincibilityDuration: 2.5
 --- !u!114 &2090581463
@@ -984,6 +986,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   globeArena: {fileID: 0}
   globeUp: {x: 0, y: 1, z: 0}
+  heightOffset: 0
 --- !u!4 &2090581465
 Transform:
   m_ObjectHideFlags: 0

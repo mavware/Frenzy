@@ -7,6 +7,8 @@ using UnityEngine;
 public class GlobeArena : MonoBehaviour
 {
     [SerializeField] private float radius = 10f;
+    [Tooltip("Depth of ocean floor below water surface (world units).")]
+    [SerializeField] private float oceanFloorDepth = 0.8f;
     [SerializeField] private bool showGizmo = true;
 
     public float Radius => radius;
@@ -14,12 +16,18 @@ public class GlobeArena : MonoBehaviour
 
     public Vector3 GetCenter() => transform.position;
 
-    /// <summary>Scales the GlobeVisual child to match the current radius (Unity sphere has radius 1, so scale = radius * 2 for diameter).</summary>
+    /// <summary>Scales the GlobeVisual (water) and OceanFloorVisual children to match the current radius.</summary>
     public void UpdateVisualScale()
     {
         Transform visual = transform.Find("GlobeVisual");
         if (visual != null)
             visual.localScale = Vector3.one * (radius * 2f);
+        Transform floor = transform.Find("OceanFloorVisual");
+        if (floor != null)
+        {
+            float floorRadius = Mathf.Max(0.1f, radius - oceanFloorDepth);
+            floor.localScale = Vector3.one * (floorRadius * 2f);
+        }
     }
 
     /// <summary>Projects a world position onto the globe surface. Returns position on surface.</summary>

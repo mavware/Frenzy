@@ -25,10 +25,22 @@ public class GlobeCamera : MonoBehaviour
     [Header("Fallback")]
     [SerializeField] private Vector3 fixedPosition = new Vector3(0, 20, 0);
 
+    /// <summary>Default camera height from globe center: radius + 10, capped at 50. (e.g. radius 20 → 30, radius 30 → 40.)</summary>
+    public static float HeightForRadius(float radius)
+    {
+        return Mathf.Min(radius + 10f, 50f);
+    }
+
     public void SetTargets(Transform follow, Transform globe, float height)
     {
         followTarget = follow;
         globeCenter = globe;
+        heightAboveGlobe = height;
+    }
+
+    /// <summary>Set only the base distance from globe center (e.g. when globe size changes).</summary>
+    public void SetHeight(float height)
+    {
         heightAboveGlobe = height;
     }
 

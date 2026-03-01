@@ -14,6 +14,8 @@ public class SphericalMovement : MonoBehaviour
     [Header("Orientation")]
     [Tooltip("World axis used as 'north pole' for the globe (e.g. Vector3.up)")]
     [SerializeField] private Vector3 globeUp = Vector3.up;
+    [Tooltip("Extra height above the globe surface (e.g. 2 for birds flying above water).")]
+    [SerializeField] private float heightOffset;
 
     private Vector3 _positionOnSphere;   // normalized direction from center
     private Vector3 _forwardTangent;     // movement forward, tangent to sphere
@@ -23,6 +25,7 @@ public class SphericalMovement : MonoBehaviour
     public Vector3 PositionOnSphere => IsPositionValid() ? _positionOnSphere : globeUp.normalized;
     public Vector3 ForwardTangent => _forwardTangent;
     public float GlobeRadius => globeArena != null ? globeArena.Radius : 10f;
+    public float EffectiveRadius => GlobeRadius + heightOffset;
     public Transform GlobeCenter => globeArena != null ? globeArena.transform : null;
     public Vector3 WorldPosition => GetWorldPosition();
 
@@ -93,9 +96,9 @@ public class SphericalMovement : MonoBehaviour
         float phi = Mathf.Atan2(p.z, p.x);
 
         const float poleEpsilon = 0.02f;
-        float dTheta = (-northSouth) * speed * Time.deltaTime / GlobeRadius;
+        float dTheta = (-northSouth) * speed * Time.deltaTime / EffectiveRadius;
         float sinTheta = Mathf.Sin(theta);
-        float dPhi = Mathf.Abs(sinTheta) < poleEpsilon ? 0f : (eastWest * speed * Time.deltaTime / (GlobeRadius * sinTheta));
+        float dPhi = Mathf.Abs(sinTheta) < poleEpsilon ? 0f : (eastWest * speed * Time.deltaTime / (EffectiveRadius * sinTheta));
 
         theta = Mathf.Clamp(theta + dTheta, poleEpsilon, Mathf.PI - poleEpsilon);
         phi += dPhi;
@@ -147,7 +150,7 @@ public class SphericalMovement : MonoBehaviour
                 b = diff > 0f ? 1f : (diff < 0f ? -1f : 1f);
             }
         }
-        float dt = speed * Time.deltaTime / GlobeRadius;
+        float dt = speed * Time.deltaTime / EffectiveRadius;
         theta += a * dt;
         phi += (b / st) * dt;
 
@@ -177,7 +180,7 @@ public class SphericalMovement : MonoBehaviour
         right = right.normalized;
 
         Vector3 tangentVelocity = (right * strafe + _forwardTangent * forward).normalized * speed;
-        _positionOnSphere = (_positionOnSphere + tangentVelocity * Time.deltaTime / GlobeRadius).normalized;
+        _positionOnSphere = (_positionOnSphere + tangentVelocity * Time.deltaTime / EffectiveRadius).normalized;
         // Keep forward in tangent plane and update to movement direction when moving
         if (tangentVelocity.sqrMagnitude > 0.0001f)
             _forwardTangent = Vector3.ProjectOnPlane(tangentVelocity, _positionOnSphere).normalized;
@@ -274,7 +277,7 @@ public class SphericalMovement : MonoBehaviour
         Vector3 center = GetCenter();
         Vector3 up = _positionOnSphere.normalized;
         if (float.IsNaN(up.x) || up.sqrMagnitude < 0.5f) return;
-        float radius = GlobeRadius + _jumpOffset;
+        float radius = GlobeRadius + heightOffset + _jumpOffset;
         transform.position = center + up * radius;
         if (_forwardTangent.sqrMagnitude > 0.01f)
             transform.rotation = Quaternion.LookRotation(_forwardTangent.normalized, up);
@@ -285,7 +288,7 @@ public class SphericalMovement : MonoBehaviour
     private Vector3 GetWorldPosition()
     {
         Vector3 dir = IsPositionValid() ? _positionOnSphere.normalized : globeUp.normalized;
-        return GetCenter() + dir * (GlobeRadius + _jumpOffset);
+        return GetCenter() + dir * (GlobeRadius + heightOffset + _jumpOffset);
     }
 
 #if UNITY_EDITOR
