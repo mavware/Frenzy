@@ -119,6 +119,10 @@ public class BirdSpawner : MonoBehaviour
             if (animator == null)
                 animator = visual.AddComponent<Animator>();
             animator.runtimeAnimatorController = birdAnimator;
+
+            // Bursts of wing beats separated by glides, rather than flapping non-stop.
+            if (go.GetComponent<BirdFlapCycle>() == null)
+                go.AddComponent<BirdFlapCycle>();
         }
 
         Vector3 rot = settings != null ? settings.VisualRotationEuler : Vector3.zero;

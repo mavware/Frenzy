@@ -34,43 +34,75 @@ public class GameUI : MonoBehaviour
             StartCoroutine(LevelFadeCoroutine());
     }
 
+    /// <summary>
+    /// Level title card: a banner punches in with an overshoot, holds, then fades while drifting upward.
+    /// Purely decorative, so it never blocks raycasts or input.
+    /// </summary>
     private IEnumerator LevelFadeCoroutine()
     {
-        float fadeIn = 0.5f;
-        float hold = 0.8f;
-        float fadeOut = 0.5f;
+        const float fadeIn = 0.45f, hold = 1.15f, fadeOut = 0.55f;
         int level = gameManager.CurrentLevel;
 
-        GameObject go = new GameObject("LevelFadeText");
-        go.transform.SetParent(canvas.transform, false);
-        Text text = go.AddComponent<Text>();
-        text.text = "Level " + level;
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.fontSize = 72;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = new Color(1f, 1f, 1f, 0f);
-        RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.25f, 0.4f);
-        rt.anchorMax = new Vector2(0.75f, 0.6f);
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        GameObject root = new GameObject("LevelIntro");
+        root.transform.SetParent(canvas.transform, false);
+        UITheme.Stretch(root, Vector2.zero, Vector2.one);
+        CanvasGroup group = root.AddComponent<CanvasGroup>();
+        group.interactable = false;
+        group.blocksRaycasts = false;
+        group.alpha = 0f;
 
+        // Banner sits on its own object so it can be scaled and drifted independently of the fade.
+        GameObject banner = new GameObject("Banner");
+        banner.transform.SetParent(root.transform, false);
+        RectTransform bannerRt = banner.AddComponent<RectTransform>();
+        bannerRt.anchorMin = new Vector2(0.5f, 0.5f);
+        bannerRt.anchorMax = new Vector2(0.5f, 0.5f);
+        bannerRt.sizeDelta = new Vector2(820f, 300f);
+        bannerRt.anchoredPosition = Vector2.zero;
+
+        UITheme.CreateImage(banner.transform, "Plate", UITheme.RoundedRect,
+            new Color(UITheme.DeepWater.r, UITheme.DeepWater.g, UITheme.DeepWater.b, 0.86f),
+            Vector2.zero, Vector2.one);
+        // Rules top and bottom frame the number and give the card some structure.
+        UITheme.CreateImage(banner.transform, "RuleTop", null, UITheme.VictoryAccent,
+            new Vector2(0.10f, 0.735f), new Vector2(0.90f, 0.750f));
+        UITheme.CreateImage(banner.transform, "RuleBottom", null, UITheme.VictoryAccent,
+            new Vector2(0.10f, 0.115f), new Vector2(0.90f, 0.130f));
+
+        // Spaced out by hand - Unity's legacy Text has no letter-spacing.
+        UITheme.CreateText(banner.transform, "Kicker", "L E V E L", 40, UITheme.Foam,
+            new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.98f), FontStyle.Bold);
+        UITheme.CreateText(banner.transform, "Number", level.ToString(), 150, UITheme.VictoryAccent,
+            new Vector2(0.05f, 0.16f), new Vector2(0.95f, 0.74f), FontStyle.Bold);
+
+        // Punch in: alpha up while the banner overshoots slightly past full size and settles back.
         float t = 0f;
         while (t < fadeIn)
         {
             t += Time.deltaTime;
-            text.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t / fadeIn));
+            float k = Mathf.Clamp01(t / fadeIn);
+            group.alpha = k;
+            const float overshoot = 1.7f;
+            float back = 1f + (overshoot + 1f) * Mathf.Pow(k - 1f, 3f) + overshoot * Mathf.Pow(k - 1f, 2f);
+            banner.transform.localScale = Vector3.one * Mathf.Lerp(0.72f, 1f, back);
             yield return null;
         }
-        text.color = new Color(1f, 1f, 1f, 1f);
+        group.alpha = 1f;
+        banner.transform.localScale = Vector3.one;
+
         yield return new WaitForSeconds(hold);
+
         t = 0f;
         while (t < fadeOut)
         {
             t += Time.deltaTime;
-            text.color = new Color(1f, 1f, 1f, 1f - Mathf.Clamp01(t / fadeOut));
+            float k = Mathf.Clamp01(t / fadeOut);
+            group.alpha = 1f - k;
+            bannerRt.anchoredPosition = new Vector2(0f, Mathf.Lerp(0f, 70f, k));
+            banner.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.06f, k);
             yield return null;
         }
-        Destroy(go);
+        Destroy(root);
     }
 
     private void Awake()
@@ -112,9 +144,11 @@ public class GameUI : MonoBehaviour
         }
 
         if (gameOverPanel == null)
-            gameOverPanel = CreatePanel("Game Over", new Color(0.2f, 0.1f, 0.1f, 0.9f), "You were eaten!", "Retry Level", () => gameManager.RetryLevel());
+            gameOverPanel = CreatePanel("GameOver", UITheme.DefeatTint, UITheme.DefeatAccent,
+                "EATEN", "Something bigger got there first.", "Retry Level", () => gameManager.RetryLevel());
         if (victoryPanel == null)
-            victoryPanel = CreatePanel("Victory", new Color(0.1f, 0.2f, 0.1f, 0.9f), "Level complete! You ate the biggest fish!", "Next Level", () => gameManager.NextLevel());
+            victoryPanel = CreatePanel("Victory", UITheme.VictoryTint, UITheme.VictoryAccent,
+                "LEVEL CLEAR", "You ate the biggest fish in the sea.", "Next Level", () => gameManager.NextLevel());
         if (scoreText == null)
             scoreText = CreateScoreText();
 
@@ -123,71 +157,62 @@ public class GameUI : MonoBehaviour
         victoryPanel.SetActive(false);
     }
 
-    private GameObject CreatePanel(string name, Color color, string message, string buttonText, System.Action buttonAction)
+    /// <summary>
+    /// Full-screen end-of-level overlay: dimmed underwater backdrop, drifting bubbles, and a rounded card
+    /// carrying the headline, a line of flavour text and the action button. Styling lives in UITheme so the
+    /// overworld screen matches.
+    /// </summary>
+    private GameObject CreatePanel(string name, Color tint, Color accent, string headline, string message,
+        string buttonText, System.Action buttonAction)
     {
         GameObject panel = new GameObject(name + "Panel");
         panel.transform.SetParent(canvas.transform, false);
+        UITheme.Stretch(panel, Vector2.zero, Vector2.one);
+        // The panel itself catches clicks so the game underneath cannot be interacted with.
+        Image blocker = panel.AddComponent<Image>();
+        blocker.color = Color.clear;
 
-        Image img = panel.AddComponent<Image>();
-        img.color = color;
-        RectTransform rt = panel.GetComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
+        RectTransform card = UITheme.CreateCard(panel.transform, tint, accent);
 
-        GameObject textObj = new GameObject("Text");
-        textObj.transform.SetParent(panel.transform, false);
-        Text text = textObj.AddComponent<Text>();
-        text.text = message;
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.fontSize = 36;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = Color.white;
-        RectTransform textRt = textObj.GetComponent<RectTransform>();
-        textRt.anchorMin = new Vector2(0.25f, 0.5f);
-        textRt.anchorMax = new Vector2(0.75f, 0.7f);
-        textRt.offsetMin = textRt.offsetMax = Vector2.zero;
+        // Bubbles sit above the backdrop but behind the card, so they drift past rather than over the text.
+        GameObject bubbles = new GameObject("Bubbles");
+        bubbles.transform.SetParent(panel.transform, false);
+        // Card children are Backdrop, Vignette, Card; slot the bubbles above the vignette so they are not
+        // dimmed by it, but below the card so they never drift over the text.
+        bubbles.transform.SetSiblingIndex(2);
+        bubbles.AddComponent<UIBubbles>().Spawn(22, new Color(0.7f, 0.92f, 1f, 0.5f));
 
-        GameObject btnObj = new GameObject("Button");
-        btnObj.transform.SetParent(panel.transform, false);
-        Image btnImg = btnObj.AddComponent<Image>();
-        btnImg.color = new Color(0.2f, 0.5f, 0.2f);
-        Button btn = btnObj.AddComponent<Button>();
-        RectTransform btnRt = btnObj.GetComponent<RectTransform>();
-        btnRt.anchorMin = new Vector2(0.35f, 0.25f);
-        btnRt.anchorMax = new Vector2(0.65f, 0.4f);
-        btnRt.offsetMin = btnRt.offsetMax = Vector2.zero;
-        Text btnText = new GameObject("ButtonText").AddComponent<Text>();
-        btnText.transform.SetParent(btnObj.transform, false);
-        btnText.text = buttonText;
-        btnText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        btnText.fontSize = 24;
-        btnText.color = Color.white;
-        btnText.alignment = TextAnchor.MiddleCenter;
-        RectTransform btnTextRt = btnText.GetComponent<RectTransform>();
-        btnTextRt.anchorMin = Vector2.zero;
-        btnTextRt.anchorMax = Vector2.one;
-        btnTextRt.offsetMin = btnTextRt.offsetMax = Vector2.zero;
-        btn.onClick.AddListener(() => buttonAction());
+        UITheme.CreateText(card, "Headline", headline, 84, accent,
+            new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.92f), FontStyle.Bold);
+        UITheme.CreateText(card, "Message", message, 30, new Color(0.85f, 0.94f, 1f, 0.92f),
+            new Vector2(0.10f, 0.40f), new Vector2(0.90f, 0.58f));
+        UITheme.CreateButton(card, buttonText, accent,
+            new Vector2(0.28f, 0.10f), new Vector2(0.72f, 0.28f), buttonAction);
 
         return panel;
     }
 
     private Text CreateScoreText()
     {
-        GameObject go = new GameObject("ScoreText");
-        go.transform.SetParent(canvas.transform, false);
-        Text t = go.AddComponent<Text>();
-        t.text = "Score: 0";
-        t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        t.fontSize = 24;
-        t.color = Color.white;
-        RectTransform rt = go.GetComponent<RectTransform>();
+        GameObject pill = new GameObject("ScorePill");
+        pill.transform.SetParent(canvas.transform, false);
+        Image bg = pill.AddComponent<Image>();
+        bg.sprite = UITheme.RoundedRect;
+        bg.type = Image.Type.Sliced;
+        bg.color = new Color(UITheme.DeepWater.r, UITheme.DeepWater.g, UITheme.DeepWater.b, 0.62f);
+        bg.raycastTarget = false;
+
+        RectTransform rt = pill.GetComponent<RectTransform>();
         rt.anchorMin = new Vector2(0, 1);
         rt.anchorMax = new Vector2(0, 1);
         rt.pivot = new Vector2(0, 1);
-        rt.anchoredPosition = new Vector2(20, -20);
-        rt.sizeDelta = new Vector2(200, 40);
+        rt.anchoredPosition = new Vector2(24, -24);
+        // Wide enough for the full "Score: nn  Level: n" string at this size; the old 200x40 clipped it.
+        rt.sizeDelta = new Vector2(440, 68);
+
+        Text t = UITheme.CreateText(pill.transform, "Label", "Score: 0", 38, UITheme.Foam,
+            new Vector2(0.06f, 0f), new Vector2(0.98f, 1f), FontStyle.Bold);
+        t.alignment = TextAnchor.MiddleLeft;
         return t;
     }
 }

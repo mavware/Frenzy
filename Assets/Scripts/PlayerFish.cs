@@ -23,11 +23,16 @@ public class PlayerFish : MonoBehaviour
     [Tooltip("Jump with Left Shift to avoid enemies (invulnerable while airborne).")]
     [SerializeField] private float jumpHeight = 2.5f;
     [SerializeField] private float jumpDuration = 0.4f;
-    [Tooltip("How much the model tilts up at the peak of the jump (degrees).")]
+    [Tooltip("Extra jump height per unit of player scale above 1, so a bigger fish leaps higher. " +
+        "Deliberately below fully proportional: the camera only pulls back a little as you grow, and a " +
+        "proportional jump would carry a tier-4 fish past it.")]
+    [SerializeField] private float jumpHeightPerScale = 3f;
     [Tooltip("Shape of the jump arc. 1 = plain parabola. Below 1 flattens the top, so the fish pops off " +
         "the surface fast and hangs at the peak instead of tracing a lazy symmetric curve.")]
     [Range(0.3f, 1.5f)]
     [SerializeField] private float jumpHangShape = 0.65f;
+    [Tooltip("Peak pitch of the model during a jump (degrees), reached mid-ascent nose-up and " +
+        "mid-descent nose-down. The fish is level at take-off, apex and landing.")]
     [SerializeField] private float jumpTiltAngle = 35f;
     [Tooltip("Flip pitch direction if the fish tilts the wrong way (e.g. nose down when ascending).")]
     [SerializeField] private bool invertJumpTilt;
@@ -175,9 +180,11 @@ public class PlayerFish : MonoBehaviour
         float t = (Time.time - jumpStartTime) / jumpDuration;
         if (t >= 0f && t < 1f)
         {
+            // Bigger fish leap higher, matching how moveSpeed already scales with CurrentScale.
+            float peak = jumpHeight + (fish.CurrentScale - 1f) * jumpHeightPerScale;
             // sin(pi*t) raised to a power below 1: same symmetric arc (so the jump tilt still reverses at
             // the apex), but a sharper launch and a flatter, floatier top than a plain parabola.
-            float height = jumpHeight * Mathf.Pow(Mathf.Sin(Mathf.PI * t), jumpHangShape);
+            float height = Mathf.Max(0f, peak) * Mathf.Pow(Mathf.Sin(Mathf.PI * t), jumpHangShape);
             sphericalMovement.SetJumpOffset(height);
         }
         else

@@ -260,8 +260,12 @@ public class OverworldView : MonoBehaviour
         rootRt.anchorMax = Vector2.one;
         rootRt.offsetMin = rootRt.offsetMax = Vector2.zero;
 
-        _headline = CreateText(_uiRoot.transform, $"Level {fromLevel} complete", 52,
-            new Vector2(0.15f, 0.80f), new Vector2(0.85f, 0.93f));
+        // A band behind the headline so it stays readable against bright water.
+        UITheme.CreateImage(_uiRoot.transform, "HeadlineBand", UITheme.RoundedRect,
+            new Color(UITheme.DeepWater.r, UITheme.DeepWater.g, UITheme.DeepWater.b, 0.55f),
+            new Vector2(0.24f, 0.795f), new Vector2(0.76f, 0.935f));
+        _headline = UITheme.CreateText(_uiRoot.transform, "Headline", $"Level {fromLevel} complete", 64,
+            UITheme.VictoryAccent, new Vector2(0.15f, 0.80f), new Vector2(0.85f, 0.93f), FontStyle.Bold);
     }
 
     private void SetHeadline(string message)
@@ -273,39 +277,13 @@ public class OverworldView : MonoBehaviour
     {
         if (_uiRoot == null) { _onContinue?.Invoke(); return; }
 
-        GameObject btnObj = new GameObject("ContinueButton");
-        btnObj.transform.SetParent(_uiRoot.transform, false);
-        Image btnImg = btnObj.AddComponent<Image>();
-        btnImg.color = new Color(0.2f, 0.5f, 0.2f);
-        Button btn = btnObj.AddComponent<Button>();
-        RectTransform rt = btnObj.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.4f, 0.08f);
-        rt.anchorMax = new Vector2(0.6f, 0.17f);
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
-
-        CreateText(btnObj.transform, "Continue", 28, Vector2.zero, Vector2.one);
-        btn.onClick.AddListener(() =>
-        {
-            btn.interactable = false;
-            _onContinue?.Invoke();
-        });
-    }
-
-    private static Text CreateText(Transform parent, string message, int size, Vector2 anchorMin, Vector2 anchorMax)
-    {
-        GameObject go = new GameObject("Text");
-        go.transform.SetParent(parent, false);
-        Text text = go.AddComponent<Text>();
-        text.text = message;
-        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        text.fontSize = size;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.color = Color.white;
-        RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = anchorMin;
-        rt.anchorMax = anchorMax;
-        rt.offsetMin = rt.offsetMax = Vector2.zero;
-        return text;
+        Button btn = null;
+        btn = UITheme.CreateButton(_uiRoot.transform, "Continue", UITheme.VictoryAccent,
+            new Vector2(0.40f, 0.07f), new Vector2(0.60f, 0.16f), () =>
+            {
+                if (btn != null) btn.interactable = false;
+                _onContinue?.Invoke();
+            });
     }
 
     private void OnDestroy()
