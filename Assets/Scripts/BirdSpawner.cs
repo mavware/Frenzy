@@ -8,6 +8,11 @@ public class BirdSpawner : MonoBehaviour
     [Header("References")]
     [SerializeField] private GlobeArena globe;
     [SerializeField] private GameObject birdPrefab;
+    [Tooltip("Bird model prefabs. Leave empty to load everything under Resources/BirdVisuals. " +
+        "A random one is picked per spawn, so extra species just need a prefab in that folder.")]
+    [SerializeField] private GameObject[] birdVisualPrefabs;
+    [Tooltip("Animator controller for the bird models. Leave empty to load Resources/BirdAnimators/SparrowAnimator.")]
+    [SerializeField] private RuntimeAnimatorController birdAnimator;
 
     [Header("Population")]
     [Tooltip("Target count per tier (tier 0 = smallest).")]
@@ -24,6 +29,10 @@ public class BirdSpawner : MonoBehaviour
     private void Awake()
     {
         if (globe == null) globe = FindFirstObjectByType<GlobeArena>();
+        if (birdVisualPrefabs == null || birdVisualPrefabs.Length == 0)
+            birdVisualPrefabs = Resources.LoadAll<GameObject>("BirdVisuals");
+        if (birdAnimator == null)
+            birdAnimator = Resources.Load<RuntimeAnimatorController>("BirdAnimators/SparrowAnimator");
         currentCounts = new int[tierCounts.Length];
     }
 
@@ -58,9 +67,68 @@ public class BirdSpawner : MonoBehaviour
         if (sm != null)
             sm.SetPositionOnSphere(dir);
 
+        ApplyVisual(go);
+
         if (tier < currentCounts.Length)
             currentCounts[tier]++;
 
         return go;
+    }
+
+    /// <summary>
+    /// Replace the placeholder capsule Visual with a bird model. Mirrors FishSpawner.ApplyVisual, including
+    /// the deferred-Destroy handling: Destroy() only takes effect at end of frame, so the old child is
+    /// detached and renamed first or transform.Find("Visual") would still resolve to it.
+    /// </summary>
+    private void ApplyVisual(GameObject go)
+    {
+        if (birdVisualPrefabs == null || birdVisualPrefabs.Length == 0) return;
+
+        GameObject visualPrefab = birdVisualPrefabs[Random.Range(0, birdVisualPrefabs.Length)];
+        if (visualPrefab == null) return;
+
+        Transform oldVisual = go.transform.Find("Visual");
+        if (oldVisual != null)
+        {
+            oldVisual.name = "VisualOld";
+            oldVisual.SetParent(null);
+            Destroy(oldVisual.gameObject);
+        }
+
+        GameObject visual = Instantiate(visualPrefab);
+        visual.name = "Visual";
+        visual.SetActive(true);
+        foreach (Transform c in visual.GetComponentsInChildren<Transform>(true))
+            c.gameObject.SetActive(true);
+        foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
+            r.enabled = true;
+
+        // worldPositionStays: false - keep the prefab's local transform, not the bird root's world rotation.
+        visual.transform.SetParent(go.transform, false);
+        visual.transform.localPosition = Vector3.zero;
+
+        var settings = visual.GetComponent<BirdVisualSettings>();
+        visual.transform.localScale = Vector3.one * (settings != null ? settings.MeshScale : 50f);
+
+        foreach (var c in visual.GetComponentsInChildren<Collider>(true))
+            Destroy(c);
+
+        if (birdAnimator != null)
+        {
+            var animator = visual.GetComponent<Animator>();
+            if (animator == null)
+                animator = visual.AddComponent<Animator>();
+            animator.runtimeAnimatorController = birdAnimator;
+        }
+
+        Vector3 rot = settings != null ? settings.VisualRotationEuler : Vector3.zero;
+        visual.transform.localRotation = Quaternion.Euler(rot);
+
+        Bird bird = go.GetComponent<Bird>();
+        if (bird != null)
+        {
+            bird.SetVisualRotationEuler(rot);
+            bird.RefreshBodyMeasurement(); // contact radius comes from the mesh, which just changed
+        }
     }
 }

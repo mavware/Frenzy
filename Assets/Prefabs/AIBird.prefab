@@ -152,11 +152,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5e8f62075f9474fecbf27509ea72f2b3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bird
+  heightAboveGlobe: 5
   sizeTier: 0
   baseScale: 0.4
   scalePerTier: 0.35
   eatRadius: 1.2
   contactRadiusFraction: 0.4
+  minContactDistance: 1.5
 --- !u!114 &2767070412849091474
 MonoBehaviour:
   m_ObjectHideFlags: 0

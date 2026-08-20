@@ -57,12 +57,11 @@ Shader "Skybox/Stylized Cosmic"
                 return output;
             }
 
-            // Hash for procedural stars (repeatable from direction)
+            // Hash for procedural stars (repeatable, uniform across sphere)
             float hash(float3 p)
             {
-                p = frac(p * float3(443.897, 397.293, 491.187));
-                p += dot(p, p.yzx + p.zxy);
-                return frac((p.x + p.y) * p.z);
+                float n = dot(p, float3(127.1, 311.7, 74.7));
+                return frac(sin(n) * 43758.5453123);
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -77,8 +76,8 @@ Shader "Skybox/Stylized Cosmic"
                 half3 sky = lerp(_TintHorizon.rgb, _TintMid.rgb, g2);
                 sky = lerp(sky, _TintTop.rgb, g);
 
-                // Stars in spherical (theta, phi) — normalized [0,1] so full sphere has consistent cells
-                float theta = acos(saturate(dir.y));
+                // Stars in spherical (theta, phi) — full sphere; clamp not saturate so south (dir.y < 0) gets theta > PI/2
+                float theta = acos(clamp(dir.y, -1.0, 1.0));
                 float phi = atan2(dir.z, dir.x);
                 float phiNorm = frac(phi * 0.159154943 + 0.5);
                 float thetaNorm = theta * 0.318309887;
@@ -89,12 +88,13 @@ Shader "Skybox/Stylized Cosmic"
                 for (int layer = 0; layer < 4; layer++)
                 {
                     float scale = density * (1.0 + layer * 0.6);
-                    float2 st = float2(phiNorm * scale, thetaNorm * scale);
+                    float scaleTheta = scale * 1.4;
+                    float2 st = float2(phiNorm * scale, thetaNorm * scaleTheta);
                     float2 cell2 = floor(st);
                     float2 uv2 = frac(st) - 0.5;
                     float3 cell = float3(cell2.x, cell2.y, (float)layer);
                     float h = hash(cell);
-                    if (h > 0.82)
+                    if (h > 0.78)
                     {
                         float size = sizeMul * (0.6 + 0.9 * frac(h * 17.3));
                         float armLen = size;

@@ -26,9 +26,9 @@ Material:
     m_Ints: []
     m_Floats:
     - _GradientSharpness: 1.5
-    - _StarBrightness: 1.4
+    - _StarBrightness: 2
     - _StarDensity: 0.5
-    - _StarSize: 4
+    - _StarSize: 1.5
     m_Colors:
     - _TintHorizon: {r: 0.7, g: 0.25, b: 0.6, a: 1}
     - _TintMid: {r: 0.35, g: 0.15, b: 0.45, a: 1}

@@ -17,6 +17,9 @@ public class SphericalMovement : MonoBehaviour
     [Tooltip("Extra height above the globe surface (e.g. 2 for birds flying above water).")]
     [SerializeField] private float heightOffset;
 
+    /// <summary>Set height above the globe surface (e.g. bird flight altitude). Use 0 for objects on the surface.</summary>
+    public void SetHeightOffset(float offset) { heightOffset = Mathf.Max(0f, offset); }
+
     private Vector3 _positionOnSphere;   // normalized direction from center
     private Vector3 _forwardTangent;     // movement forward, tangent to sphere
     private float _headingDegrees;       // angle around the globe (0 = east, 90 = north along equator)

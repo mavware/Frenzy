@@ -61,6 +61,8 @@ MeshRenderer:
   m_RayTracingAccelStructBuildFlagsOverride: 0
   m_RayTracingAccelStructBuildFlags: 1
   m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
@@ -82,9 +84,11 @@ MeshRenderer:
   m_AutoUVMaxDistance: 0.5
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
   m_SortingOrder: 0
+  m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &4534516062064806840
 GameObject:
@@ -133,9 +137,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6703fae671e94802b3ddd123f321f11, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  globeCenter: {fileID: 0}
-  globeRadius: 10
+  globeArena: {fileID: 0}
   globeUp: {x: 0, y: 1, z: 0}
+  heightOffset: 0
 --- !u!114 &1550963660168375204
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -152,6 +156,7 @@ MonoBehaviour:
   baseScale: 0.5
   scalePerTier: 0.4
   eatRadius: 1.5
+  contactRadiusFraction: 0.4
 --- !u!114 &4350105371398180076
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -168,4 +173,6 @@ MonoBehaviour:
   chaseSpeed: 5
   fleeSpeed: 7
   directionChangeInterval: 2
+  turnSpeed: 180
+  wanderTurnSpeed: 90
   detectionRadius: 8

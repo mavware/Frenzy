@@ -17,11 +17,34 @@ public class AIFish : MonoBehaviour
     [Tooltip("Degrees per second when wandering (tier 2+). Random left/right each interval.")]
     [SerializeField] private float wanderTurnSpeed = 90f;
     [SerializeField] private float detectionRadius = 8f;
+    [Tooltip("Turn rate kept at the largest size tier, as a fraction. 1 = big fish pivot as sharply as small " +
+        "ones; 0.5 = they take twice as long to come about. Applies to wandering and to chase/flee steering.")]
+    [Range(0.1f, 1f)]
+    [SerializeField] private float turnSpeedAtLargestTier = 0.5f;
+    [Tooltip("Fallback largest size tier, used to pace the falloff when there is no GameManager.")]
+    [SerializeField] private int fallbackLargestTier = 5;
 
     private Fish fish;
     private SphericalMovement sphericalMovement;
     private float wanderTurnRate;   // radians per second, positive = right
     private float nextDirectionChange;
+
+    /// <summary>
+    /// How sharply this fish can turn, relative to a tier-0 fish. Falls off with size: a large body carries
+    /// more momentum and cannot pivot as tightly, so big fish sweep round in wide arcs while small ones dart.
+    /// </summary>
+    public float TurnRateMultiplier
+    {
+        get
+        {
+            if (fish == null) fish = GetComponent<Fish>();   // may be read before Awake
+            if (fish == null) return 1f;
+            int maxTier = GameManager.Instance != null ? GameManager.Instance.MaxSizeTier : fallbackLargestTier;
+            if (maxTier <= 0) return 1f;
+            float growth = Mathf.Clamp01((float)fish.SizeTier / maxTier);
+            return Mathf.Lerp(1f, turnSpeedAtLargestTier, growth);
+        }
+    }
 
     private void Awake()
     {
@@ -37,6 +60,7 @@ public class AIFish : MonoBehaviour
         if (fish.SizeTier <= 2)
         {
             Wander();
+            fish.SetMovementSpeed(1f); // they still swim, so keep the animator out of Idle
             return;
         }
 
@@ -46,16 +70,19 @@ public class AIFish : MonoBehaviour
         if (fleeFrom != null)
         {
             FleeFrom(fleeFrom);
+            fish.SetMovementSpeed(1f);
             return;
         }
 
         if (chase != null)
         {
             Chase(chase);
+            fish.SetMovementSpeed(1f);
             return;
         }
 
         Wander();
+        fish.SetMovementSpeed(1f);
     }
 
     private void Wander()
@@ -68,7 +95,7 @@ public class AIFish : MonoBehaviour
                 wanderTurnRate = (Random.Range(0, 2) == 0 ? 1f : -1f) * wanderTurnSpeed * Mathf.Deg2Rad;
                 nextDirectionChange = Time.time + directionChangeInterval;
             }
-            sphericalMovement.Turn(wanderTurnRate * Time.deltaTime);
+            sphericalMovement.Turn(wanderTurnRate * TurnRateMultiplier * Time.deltaTime);
         }
         MoveForward(wanderSpeed);
     }
@@ -150,7 +177,7 @@ public class AIFish : MonoBehaviour
         float sinAngle = Vector3.Dot(cross, up);
         float cosAngle = Vector3.Dot(fwd, desired);
         float angle = Mathf.Atan2(sinAngle, cosAngle);
-        float maxTurn = turnSpeed * Mathf.Deg2Rad * Time.deltaTime;
+        float maxTurn = turnSpeed * TurnRateMultiplier * Mathf.Deg2Rad * Time.deltaTime;
         angle = Mathf.Clamp(angle, -maxTurn, maxTurn);
         sphericalMovement.Turn(angle);
     }

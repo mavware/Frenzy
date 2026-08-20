@@ -8,6 +8,8 @@ public class FishSpawner : MonoBehaviour
     [Header("References")]
     [SerializeField] private GlobeArena globe;
     [SerializeField] private GameObject aiFishPrefab;
+    [Tooltip("Assign a FishTierConfig asset to map tiers to visual models. Falls back to Resources/FishTierConfig.")]
+    [SerializeField] private FishTierConfig fishTierConfig;
 
     [Header("Population")]
     [SerializeField] private float respawnDelay = 2f;
@@ -16,6 +18,7 @@ public class FishSpawner : MonoBehaviour
     private int[] tierCounts;
     private int[] currentCounts;
     private int bossTier;
+    private int currentLevel;
     private float nextRespawnTime;
 
     public void SetReferences(GlobeArena arena, GameObject prefab)
@@ -27,6 +30,7 @@ public class FishSpawner : MonoBehaviour
     private void Awake()
     {
         if (globe == null) globe = FindFirstObjectByType<GlobeArena>();
+        if (fishTierConfig == null) fishTierConfig = Resources.Load<FishTierConfig>("FishTierConfig");
     }
 
     private void Start()
@@ -37,9 +41,9 @@ public class FishSpawner : MonoBehaviour
 
     private void ApplyLevelConfig()
     {
-        int level = GameManager.Instance != null ? GameManager.Instance.CurrentLevel : 1;
-        bossTier = GameManager.Instance != null ? GameManager.Instance.BossTier : Mathf.Min(3 + level, 5);
-        tierCounts = GetTierCountsForLevel(level);
+        currentLevel = GameManager.Instance != null ? GameManager.Instance.CurrentLevel : 1;
+        bossTier = GameManager.Instance != null ? GameManager.Instance.BossTier : Mathf.Min(3 + currentLevel, 5);
+        tierCounts = GetTierCountsForLevel(currentLevel);
         currentCounts = new int[tierCounts.Length];
     }
 
@@ -85,16 +89,120 @@ public class FishSpawner : MonoBehaviour
 
         Fish f = go.GetComponent<Fish>();
         SphericalMovement sm = go.GetComponent<SphericalMovement>();
-        if (f != null) f.SetSizeTier(tier);
+        if (f != null)
+        {
+            f.SetSizeTier(tier);
+            if (tier == bossTier)
+                f.SetScaleMultiplier(1.5f);
+        }
         if (sm != null)
         {
             sm.SetPositionOnSphere((pos - globe.GetCenter()).normalized);
         }
 
+        ApplyVisual(go, tier);
+
         if (tier < currentCounts.Length)
             currentCounts[tier]++;
 
         return go;
+    }
+
+    /// <summary>Replace the placeholder Visual child with the correct fish model for this tier/level.</summary>
+    private void ApplyVisual(GameObject go, int tier)
+    {
+        if (fishTierConfig == null) return;
+
+        GameObject visualPrefab = null;
+        float meshScale = 50f;
+        Vector3 rotation = new Vector3(-90f, 0f, 0f);
+        RuntimeAnimatorController animController = null;
+
+        // Boss gets a unique model per level
+        bool isBoss = (tier == bossTier);
+        if (isBoss)
+        {
+            var bossEntry = fishTierConfig.GetBossEntry(currentLevel);
+            if (bossEntry != null && bossEntry.visualPrefab != null)
+            {
+                visualPrefab = bossEntry.visualPrefab;
+                meshScale = bossEntry.meshScale;
+                rotation = bossEntry.visualRotationEuler;
+                animController = bossEntry.animatorController;
+            }
+        }
+
+        // Normal tier (or boss with no entry falls through to tier visuals)
+        if (visualPrefab == null)
+        {
+            var tierEntry = fishTierConfig.GetTierEntry(tier);
+            if (tierEntry != null && tierEntry.visualPrefabs != null && tierEntry.visualPrefabs.Length > 0)
+            {
+                visualPrefab = tierEntry.visualPrefabs[Random.Range(0, tierEntry.visualPrefabs.Length)];
+                meshScale = tierEntry.meshScale;
+                rotation = tierEntry.visualRotationEuler;
+                animController = tierEntry.animatorController;
+            }
+        }
+
+        if (visualPrefab == null) return; // keep capsule fallback
+
+        // Destroy old Visual child. Destroy() is deferred to the end of the frame, so detach and rename
+        // it first - otherwise transform.Find("Visual") (here and in Fish.OrientCapsuleVisual) still
+        // returns the doomed placeholder and the new visual never gets its orientation applied.
+        Transform oldVisual = go.transform.Find("Visual");
+        if (oldVisual != null)
+        {
+            oldVisual.name = "VisualOld";
+            oldVisual.SetParent(null);
+            Destroy(oldVisual.gameObject);
+        }
+
+        // Instantiate new visual
+        GameObject visual = Instantiate(visualPrefab);
+        visual.name = "Visual";
+        visual.SetActive(true);
+        foreach (Transform c in visual.GetComponentsInChildren<Transform>(true))
+            c.gameObject.SetActive(true);
+        foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
+            r.enabled = true;
+        // worldPositionStays: false - keep the prefab's local transform instead of inheriting the
+        // fish root's (position-dependent) world rotation.
+        visual.transform.SetParent(go.transform, false);
+        visual.transform.localPosition = Vector3.zero;
+
+        // Apply scale from settings component or config
+        var settings = visual.GetComponent<AIFishVisualSettings>();
+        float scale = settings != null ? settings.MeshScale : meshScale;
+        visual.transform.localScale = Vector3.one * scale;
+
+        // Strip colliders
+        foreach (var c in visual.GetComponentsInChildren<Collider>(true))
+            Destroy(c);
+
+        // Wire animator. Prefer the controller already on the visual prefab: animation clips bind to bones
+        // by transform path and these variants do not share skeletons, so only a controller built from this
+        // model's own rig will actually drive it. The tier-wide controller is just a fallback.
+        var animator = visual.GetComponent<Animator>();
+        if (animator == null || animator.runtimeAnimatorController == null)
+        {
+            if (animController != null)
+            {
+                if (animator == null)
+                    animator = visual.AddComponent<Animator>();
+                animator.runtimeAnimatorController = animController;
+            }
+        }
+
+        // Apply rotation
+        Fish f = go.GetComponent<Fish>();
+        Vector3 rot = settings != null ? settings.VisualRotationEuler : rotation;
+        visual.transform.localRotation = Quaternion.Euler(rot);
+        if (f != null)
+        {
+            f.SetVisualRotationEuler(rot); // store on the Fish so later code re-applies the same base rotation
+            f.RefreshBodyMeasurement();    // contact radius comes from the mesh, which just changed
+        }
     }
 
     private void TryRespawnOne()

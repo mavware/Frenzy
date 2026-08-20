@@ -7,6 +7,7 @@ public static class GlobeFrenzySetup
 {
     private const string PrefabPath = "Assets/Prefabs/AIFish.prefab";
     private const string BirdPrefabPath = "Assets/Prefabs/AIBird.prefab";
+    private const string AureWaterMaterialPath = "Assets/AureDevGames/Water Stylized Shader Orto & Perspective Camera/PresetMaterials/M_StylizedOceanWater.mat";
 
     [MenuItem("Tools/Globe Frenzy/Create AI Bird Prefab")]
     public static void CreateAIBirdPrefab()
@@ -64,6 +65,31 @@ public static class GlobeFrenzySetup
         Debug.Log("Created AI Fish prefab at " + PrefabPath);
     }
 
+    [MenuItem("Tools/Globe Frenzy/Setup Player Visual (AngelFish_04)")]
+    public static void SetupPlayerVisualAngelFish()
+    {
+        const string fbxPath = "Assets/Models/AngelFish_04.FBX";
+        const string resourcesPath = "Assets/Resources/PlayerVisual.prefab";
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
+        {
+            Debug.LogWarning("AngelFish_04.FBX not found at " + fbxPath + ". Create Resources/PlayerVisual manually from your FBX.");
+            return;
+        }
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+        GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(source);
+        foreach (var c in instance.GetComponentsInChildren<Collider>(true))
+            Object.DestroyImmediate(c);
+        if (instance.GetComponent<PlayerVisualSettings>() == null)
+            instance.AddComponent<PlayerVisualSettings>();
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(instance, resourcesPath);
+        Object.DestroyImmediate(instance);
+        AssetDatabase.Refresh();
+        Selection.activeObject = prefab;
+        Debug.Log("Player visual prefab created at " + resourcesPath + ". The player will use AngelFish_04 at runtime when this prefab exists in Resources.");
+    }
+
     [MenuItem("Tools/Globe Frenzy/Apply Stylized Skybox")]
     public static void ApplyStylizedSkybox()
     {
@@ -95,6 +121,96 @@ public static class GlobeFrenzySetup
         Debug.Log("Stylized cosmic skybox applied. Tweak in Lighting window or Assets/Materials/StylizedSkybox.mat");
     }
 
+    [MenuItem("Tools/Globe Frenzy/Setup AI Fish Tier Config")]
+    public static void SetupAIFishTierConfig()
+    {
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+            AssetDatabase.CreateFolder("Assets", "Resources");
+
+        const string configPath = "Assets/Resources/FishTierConfig.asset";
+        FishTierConfig config = AssetDatabase.LoadAssetAtPath<FishTierConfig>(configPath);
+        if (config == null)
+        {
+            config = ScriptableObject.CreateInstance<FishTierConfig>();
+            AssetDatabase.CreateAsset(config, configPath);
+        }
+
+        // Tier entries: tier -> species FBX variants
+        string[][] tierFbxNames = new string[][]
+        {
+            new[] { "GuppyFish_01", "GuppyFish_02", "GuppyFish_03", "GuppyFish_04" },                             // Tier 0
+            new[] { "ClownFish_01", "ClownFish_02", "ClownFish_03", "ClownFish_04" },                              // Tier 1
+            new[] { "ButterflyFish_01", "ButterflyFish_02", "ButterflyFish_03", "ButterflyFish_04",
+                    "ButterFlyFish_05", "ButterFlyFish_06", "ButterFlyFish_07", "ButterFlyFish_08" },              // Tier 2
+            new[] { "TangFish_01", "TangFish_02", "TangFish_03", "TangFish_04",
+                    "TangFish_06", "TangFish_07", "TangFish_08" },                                                 // Tier 3
+            new[] { "Koi_Fish_01", "Koi_Fish_02", "Koi_Fish_03", "Koi_Fish_04" },                                  // Tier 4
+            new[] { "ParrotFish_01", "ParrotFish_02", "ParrotFish_03", "ParrotFish_04" },                           // Tier 5
+        };
+
+        string[] tierSpecies = { "GuppyFish", "ClownFish", "ButterflyFish", "TangFish", "Koi_Fish", "ParrotFish" };
+
+        config.tierEntries = new FishTierConfig.TierEntry[tierFbxNames.Length];
+        for (int tier = 0; tier < tierFbxNames.Length; tier++)
+        {
+            var entry = new FishTierConfig.TierEntry();
+            entry.tier = tier;
+            entry.meshScale = 50f;
+            entry.visualRotationEuler = Vector3.zero; // FBX fish import nose = +Z, dorsal = +Y
+
+            // Load visual prefabs
+            string[] names = tierFbxNames[tier];
+            var prefabs = new System.Collections.Generic.List<GameObject>();
+            foreach (string name in names)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/AIFishVisuals/{name}.prefab");
+                if (prefab != null)
+                    prefabs.Add(prefab);
+                else
+                    Debug.LogWarning($"Visual prefab not found: AIFishVisuals/{name}.prefab — run 'Create AI Fish Visual Prefabs' first.");
+            }
+            entry.visualPrefabs = prefabs.ToArray();
+
+            // Load animator controller
+            string controllerPath = CreateAIFishAnimators.GetControllerPath(tierSpecies[tier]);
+            entry.animatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(controllerPath);
+            if (entry.animatorController == null)
+                Debug.LogWarning($"Animator not found: {controllerPath} — run 'Create AI Fish Animator Controllers' first.");
+
+            config.tierEntries[tier] = entry;
+        }
+
+        // Boss entries: level -> species
+        string[] bossNames = { "ArowanaFish_01", "StingRay_01", "FlowerHorn_Fish_01" };
+        string[] bossSpecies = { "ArowanaFish", "StingRay", "FlowerHorn_Fish" };
+
+        config.bossEntries = new FishTierConfig.BossEntry[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var boss = new FishTierConfig.BossEntry();
+            boss.level = i + 1;
+            boss.meshScale = 50f;
+            boss.visualRotationEuler = Vector3.zero; // FBX fish import nose = +Z, dorsal = +Y
+
+            boss.visualPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/AIFishVisuals/{bossNames[i]}.prefab");
+            if (boss.visualPrefab == null)
+                Debug.LogWarning($"Boss visual prefab not found: AIFishVisuals/{bossNames[i]}.prefab — run 'Create AI Fish Visual Prefabs' first.");
+
+            string controllerPath = CreateAIFishAnimators.GetControllerPath(bossSpecies[i]);
+            boss.animatorController = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(controllerPath);
+            if (boss.animatorController == null)
+                Debug.LogWarning($"Boss animator not found: {controllerPath} — run 'Create AI Fish Animator Controllers' first.");
+
+            config.bossEntries[i] = boss;
+        }
+
+        EditorUtility.SetDirty(config);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Selection.activeObject = config;
+        Debug.Log("FishTierConfig created/updated at " + configPath + ". Inspect to tune meshScale and rotation per tier.");
+    }
+
     [MenuItem("Tools/Globe Frenzy/Setup Scene")]
     public static void SetupScene()
     {
@@ -121,25 +237,29 @@ public static class GlobeFrenzySetup
             floorSphere.GetComponent<Renderer>().sharedMaterial = floorMat;
             Object.DestroyImmediate(floorSphere.GetComponent<Collider>());
 
-            // Water surface with caustics
+            // Water surface (AureDevGames preset if present, else built-in ocean)
             GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sphere.name = "GlobeVisual";
             sphere.transform.SetParent(globe.transform);
             sphere.transform.localPosition = Vector3.zero;
             sphere.transform.localScale = Vector3.one * (r * 2f);
-            Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
-            Material mat = waterShader != null ? new Material(waterShader) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            if (waterShader != null)
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(AureWaterMaterialPath);
+            if (mat == null)
             {
-                mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.92f));
-                mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
-                mat.SetFloat("_CausticScale", 1.2f);
-                mat.SetFloat("_CausticSpeed", 0.5f);
-                mat.SetFloat("_CausticStrength", 0.45f);
-                mat.SetFloat("_CausticContrast", 2.2f);
+                Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
+                mat = waterShader != null ? new Material(waterShader) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                if (waterShader != null)
+                {
+                    mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.58f));
+                    mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
+                    mat.SetFloat("_CausticScale", 1.2f);
+                    mat.SetFloat("_CausticSpeed", 0.5f);
+                    mat.SetFloat("_CausticStrength", 0.45f);
+                    mat.SetFloat("_CausticContrast", 2.2f);
+                }
+                else
+                    mat.color = new Color(0.15f, 0.25f, 0.45f);
             }
-            else
-                mat.color = new Color(0.15f, 0.25f, 0.45f);
             sphere.GetComponent<Renderer>().sharedMaterial = mat;
             if (globe.GetComponent<GlobeLandmarks>() == null)
                 globe.AddComponent<GlobeLandmarks>();
@@ -165,20 +285,25 @@ public static class GlobeFrenzySetup
             if (waterVisual != null)
             {
                 var rend = waterVisual.GetComponent<Renderer>();
-                if (rend != null && rend.sharedMaterial != null && rend.sharedMaterial.shader != null
-                    && !rend.sharedMaterial.shader.name.Contains("Ocean Water"))
+                if (rend != null)
                 {
-                    Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
-                    if (waterShader != null)
+                    Material aureMat = AssetDatabase.LoadAssetAtPath<Material>(AureWaterMaterialPath);
+                    if (aureMat != null)
+                        rend.sharedMaterial = aureMat;
+                    else if (rend.sharedMaterial == null || rend.sharedMaterial.shader == null || !rend.sharedMaterial.shader.name.Contains("Ocean Water"))
                     {
-                        var mat = new Material(waterShader);
-                        mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.92f));
-                        mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
-                        mat.SetFloat("_CausticScale", 1.2f);
-                        mat.SetFloat("_CausticSpeed", 0.5f);
-                        mat.SetFloat("_CausticStrength", 0.45f);
-                        mat.SetFloat("_CausticContrast", 2.2f);
-                        rend.sharedMaterial = mat;
+                        Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
+                        if (waterShader != null)
+                        {
+                            var mat = new Material(waterShader);
+                            mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.58f));
+                            mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
+                            mat.SetFloat("_CausticScale", 1.2f);
+                            mat.SetFloat("_CausticSpeed", 0.5f);
+                            mat.SetFloat("_CausticStrength", 0.45f);
+                            mat.SetFloat("_CausticContrast", 2.2f);
+                            rend.sharedMaterial = mat;
+                        }
                     }
                 }
             }
@@ -203,13 +328,29 @@ public static class GlobeFrenzySetup
             var playerFishComp = player.AddComponent<Fish>();
             playerFishComp.SetSizeTier(1);
             player.AddComponent<PlayerFish>();
-            GameObject pVisual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            pVisual.name = "Visual";
-            pVisual.transform.SetParent(player.transform);
+            GameObject pVisual;
+            GameObject visualPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/PlayerVisual.prefab");
+            if (visualPrefab != null)
+            {
+                pVisual = (GameObject)PrefabUtility.InstantiatePrefab(visualPrefab);
+                pVisual.name = "Visual";
+                foreach (var c in pVisual.GetComponentsInChildren<Collider>(true))
+                    Object.DestroyImmediate(c);
+            }
+            else
+            {
+                pVisual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                pVisual.name = "Visual";
+                Object.DestroyImmediate(pVisual.GetComponent<Collider>());
+            }
+            pVisual.transform.SetParent(player.transform, false);
             pVisual.transform.localPosition = Vector3.zero;
-            pVisual.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // long axis = front/back
+            // Only the capsule fallback needs the -90 pitch: its long axis is +Y, while the fish
+            // FBXs already import nose = +Z / dorsal = +Y, matching the fish root's own axes.
+            pVisual.transform.localRotation = visualPrefab != null
+                ? Quaternion.identity
+                : Quaternion.Euler(-90f, 0f, 0f);
             pVisual.transform.localScale = Vector3.one;
-            Object.DestroyImmediate(pVisual.GetComponent<Collider>());
         }
 
         // GameManager

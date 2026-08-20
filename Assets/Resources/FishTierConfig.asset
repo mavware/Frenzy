@@ -1,0 +1,92 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9cb11e1e84204c01af23b75cb5c626e, type: 3}
+  m_Name: FishTierConfig
+  m_EditorClassIdentifier: Assembly-CSharp::FishTierConfig
+  tierEntries:
+  - tier: 0
+    visualPrefabs:
+    - {fileID: 8765647841434532649, guid: c1d54a8be92964078b4743f1ec0f42cf, type: 3}
+    - {fileID: 6791589639722480116, guid: 9fe0566624aa44293be03d8bfa2ee3ce, type: 3}
+    - {fileID: 1714140925079251802, guid: de46742de00d44665ae476a8bcadfad6, type: 3}
+    - {fileID: 1008971572142736164, guid: 2683db985732e4e28b8432dc7987e356, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 083076f0479d64d38b632e5389a37e96, type: 2}
+  - tier: 1
+    visualPrefabs:
+    - {fileID: 4897333048266581774, guid: 36756eceb34654282a8a7b6b9ae2e631, type: 3}
+    - {fileID: 3648536897376174598, guid: 3f0605d01818b417b9d597ec81a9e731, type: 3}
+    - {fileID: 2864081951644990157, guid: 57b1c5aa02ed04d44999e29199d170cc, type: 3}
+    - {fileID: 8068287203534900869, guid: 009a3d9951d094811bcdb5feb2def78f, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: bfc891aec5438436686e13dc55d239da, type: 2}
+  - tier: 2
+    visualPrefabs:
+    - {fileID: 291315412675550614, guid: e93c50e64952b411cbda1d2aaa1244b1, type: 3}
+    - {fileID: 5701910332981587792, guid: 4f384909de7b540d392021f91d6cc074, type: 3}
+    - {fileID: 2385179065556872972, guid: dda7cd1f07d884e5da6a5b3d933027cd, type: 3}
+    - {fileID: 7232577834617602218, guid: c4c9af5d8a8934a5b96924b868c76e31, type: 3}
+    - {fileID: 3416801911736668455, guid: 9a9b90aa31d5d4cd486aaf1a17960ccc, type: 3}
+    - {fileID: 4442256074559117376, guid: 0d481fd6b306b4a4aa42a7abe5eee397, type: 3}
+    - {fileID: 5549800482469945579, guid: d6575a5e1dd044858b46ea42dadd39f4, type: 3}
+    - {fileID: 1490879304195286706, guid: 750b795bec3ad4e57ab885c0f6cbd4bf, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: ab57d61759db348a5840a460c0e82d7e, type: 2}
+  - tier: 3
+    visualPrefabs:
+    - {fileID: 3564326781070071133, guid: 27213023ac52f441fa4799bc7d59f2c5, type: 3}
+    - {fileID: 2401374196765781316, guid: 372881f7969884ba4a10ed2d462b0646, type: 3}
+    - {fileID: 2144063729553604426, guid: bc5f5856126674b5fb7636994427ef9e, type: 3}
+    - {fileID: 7693710236438873081, guid: 880c704df554449309802b57e6913038, type: 3}
+    - {fileID: 8437410014718850018, guid: 8e9dc6b2b7b5b47158b503adba3a4a0d, type: 3}
+    - {fileID: 1240726655748646770, guid: e23720ad5ade1460ea79f97f97916785, type: 3}
+    - {fileID: 1716356165980277557, guid: 4e6acf6d5a48a42a99b76c5780800eee, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 2b142b86591b94ec4a9154b8e98dfbb1, type: 2}
+  - tier: 4
+    visualPrefabs:
+    - {fileID: 632466686007155709, guid: bc447ca63dd044a308af164cb026ed7c, type: 3}
+    - {fileID: 3771597765657846107, guid: bdf9c328687594bd184974f3dc5ddcf8, type: 3}
+    - {fileID: 1829192762985619494, guid: d7c3ccf8d177c4feba161e018127559f, type: 3}
+    - {fileID: 5398243552536037924, guid: f3cbe2fb4d3394e0d9459aad14df1851, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: c94291336834e49dbae32b8db0b22638, type: 2}
+  - tier: 5
+    visualPrefabs:
+    - {fileID: 3585980151036425946, guid: d692fd8fc3de2460985d15d6bfe7efce, type: 3}
+    - {fileID: 907025287878021807, guid: 704930c269598448aa0220ceae70cca9, type: 3}
+    - {fileID: 1275471360390194985, guid: 76c6cf43357de4f9c9f706fb1a713404, type: 3}
+    - {fileID: 5562318215607950271, guid: c81559b694fd74f5b86bd9a78758a610, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 15362faf589434e7bb2fea1948a4ff7e, type: 2}
+  bossEntries:
+  - level: 1
+    visualPrefab: {fileID: 3540531384213274904, guid: 602313974638d40a7a453cf211119afc, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 64350506db80347cab62de23be274ffa, type: 2}
+  - level: 2
+    visualPrefab: {fileID: 3278969813231985037, guid: 02a3c30efd76749458d6e059e9018187, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 3aa8b0de21dd346dbbd6e2adb4097890, type: 2}
+  - level: 3
+    visualPrefab: {fileID: 7298889078269135160, guid: 39b7ba3f580cf4c608dffaa0c766ff74, type: 3}
+    meshScale: 50
+    visualRotationEuler: {x: 0, y: 0, z: 0}
+    animatorController: {fileID: 9100000, guid: 3f214145832cf456197385397ad174dd, type: 2}

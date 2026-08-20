@@ -12,6 +12,8 @@ public class GameManager : MonoBehaviour
     [SerializeField] private int maxSizeTier = 5;
     [Tooltip("Boss tier = min(3 + level, maxSizeTier). One boss per level.")]
     [SerializeField] private int bossTierBase = 3;
+    [Tooltip("Show the globe overworld between levels instead of the plain victory panel.")]
+    [SerializeField] private bool showOverworldBetweenLevels = true;
 
     [Header("UI (optional)")]
     [SerializeField] private GameObject gameOverPanel;
@@ -20,6 +22,11 @@ public class GameManager : MonoBehaviour
     [SerializeField] private GameObject aiFishPrefabForSetup;
     [Tooltip("Optional: assign AI Bird prefab to spawn birds flying over the globe.")]
     [SerializeField] private GameObject aiBirdPrefabForSetup;
+    [Tooltip("Optional: assign a water material (e.g. AureDevGames M_StylizedOceanWater) to use instead of the built-in ocean shader. Leave empty for default.")]
+    [SerializeField] private Material waterMaterial;
+    [Tooltip("Player fish mesh rotation (Euler). Zero suits the fish FBXs (nose = +Z, dorsal = +Y). " +
+        "Adjust if a model faces the wrong way (e.g. (0, 180, 0) to flip nose/tail).")]
+    [SerializeField] private Vector3 playerVisualRotation = Vector3.zero;
 
     private bool gameEnded;
     private int score;
@@ -68,6 +75,7 @@ public class GameManager : MonoBehaviour
         else
         {
             EnsureGlobeOceanSetup();
+            EnsurePlayerVisual();
             EnsurePlayerOnEquator();
             EnsureBirdSpawner();
         }
@@ -120,22 +128,27 @@ public class GameManager : MonoBehaviour
         if (waterVisual != null)
         {
             var rend = waterVisual.GetComponent<Renderer>();
-            if (rend != null && (rend.material.shader == null || !rend.material.shader.name.Contains("Ocean Water")))
+            if (rend != null)
             {
-                Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
-                if (waterShader != null)
+                if (waterMaterial != null)
+                    rend.material = Instantiate(waterMaterial);
+                else if (rend.material.shader == null || !rend.material.shader.name.Contains("Ocean Water"))
                 {
-                    var mat = new Material(waterShader);
-                    mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.92f));
-                    mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
-                    mat.SetFloat("_CausticScale", 1.2f);
-                    mat.SetFloat("_CausticSpeed", 0.5f);
-                    mat.SetFloat("_CausticStrength", 0.45f);
-                    mat.SetFloat("_CausticContrast", 2.2f);
-                    rend.material = mat;
+                    Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
+                    if (waterShader != null)
+                    {
+                        var mat = new Material(waterShader);
+                        mat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.58f));
+                        mat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
+                        mat.SetFloat("_CausticScale", 1.2f);
+                        mat.SetFloat("_CausticSpeed", 0.5f);
+                        mat.SetFloat("_CausticStrength", 0.45f);
+                        mat.SetFloat("_CausticContrast", 2.2f);
+                        rend.material = mat;
+                    }
+                    else
+                        Debug.LogWarning("Ocean Water shader not found. Assign a water material (e.g. AureDevGames) on GameManager or add OceanWater.shader.");
                 }
-                else
-                    Debug.LogWarning("Ocean Water shader not found. Add Assets/Shaders/OceanWater.shader to the project and ensure it compiles.");
             }
         }
 
@@ -148,6 +161,63 @@ public class GameManager : MonoBehaviour
             var gc = cam.GetComponent<GlobeCamera>();
             if (gc != null)
                 gc.SetHeight(GlobeCamera.HeightForRadius(arena.Radius));
+        }
+    }
+
+    private const float DefaultPlayerMeshScale = 50f;
+
+    private static float GetPlayerVisualScale(GameObject visual)
+    {
+        var settings = visual.GetComponent<PlayerVisualSettings>();
+        return settings != null ? settings.MeshScale : DefaultPlayerMeshScale;
+    }
+
+    /// <summary>When the scene has an existing Player, replace its Visual child with PlayerVisual prefab (AngelFish_04) if present in Resources.</summary>
+    private void EnsurePlayerVisual()
+    {
+        var player = FindFirstObjectByType<PlayerFish>();
+        if (player == null) return;
+        GameObject visualPrefab = Resources.Load<GameObject>("PlayerVisual");
+        if (visualPrefab == null) return;
+
+        // Destroy() is deferred to the end of the frame: detach and rename first so transform.Find("Visual")
+        // (in Fish.OrientCapsuleVisual / PlayerFish.UpdateJumpTilt) resolves to the new visual, not the old one.
+        Transform oldVisual = player.transform.Find("Visual");
+        if (oldVisual != null)
+        {
+            oldVisual.name = "VisualOld";
+            oldVisual.SetParent(null);
+            Destroy(oldVisual.gameObject);
+        }
+
+        GameObject pVisual = Instantiate(visualPrefab);
+        pVisual.name = "Visual";
+        pVisual.SetActive(true);
+        foreach (Transform c in pVisual.GetComponentsInChildren<Transform>(true))
+            c.gameObject.SetActive(true);
+        foreach (var r in pVisual.GetComponentsInChildren<Renderer>(true))
+            r.enabled = true;
+        pVisual.transform.SetParent(player.transform, false);
+        pVisual.transform.localPosition = Vector3.zero;
+        pVisual.transform.localRotation = Quaternion.Euler(playerVisualRotation);
+        float scale = GetPlayerVisualScale(pVisual);
+        pVisual.transform.localScale = Vector3.one * scale;
+        foreach (var c in pVisual.GetComponentsInChildren<Collider>(true))
+            Destroy(c);
+
+        // Ensure swim animation plays: add Animator and assign controller from Resources if present.
+        var animator = pVisual.GetComponent<Animator>();
+        if (animator == null)
+            animator = pVisual.AddComponent<Animator>();
+        var controller = Resources.Load<RuntimeAnimatorController>("PlayerFishAnimator");
+        if (controller != null)
+            animator.runtimeAnimatorController = controller;
+
+        var playerFish = player.GetComponent<Fish>();
+        if (playerFish != null)
+        {
+            playerFish.SetVisualRotationEuler(playerVisualRotation);
+            playerFish.RefreshBodyMeasurement(); // contact radius comes from the mesh, which just changed
         }
     }
 
@@ -185,7 +255,9 @@ public class GameManager : MonoBehaviour
     public void OnPlayerAteFish(Fish eaten)
     {
         score++;
-        if (eaten.SizeTier >= BossTier)
+        bool isBoss = eaten.SizeTier >= BossTier;
+        SoundManager.Play(isBoss ? GameSound.EatBoss : GameSound.EatFish);
+        if (isBoss)
             Victory();
     }
 
@@ -208,13 +280,36 @@ public class GameManager : MonoBehaviour
     {
         if (gameEnded) return;
         gameEnded = true;
+        SoundManager.Play(GameSound.LevelComplete);
+
+        int clearedLevel = _currentLevel;
+        _currentLevel++;
+
+        if (showOverworldBetweenLevels)
+        {
+            // The overworld carries the level-complete beat itself, including its own Continue button.
+            var overworld = new GameObject("Overworld").AddComponent<OverworldView>();
+            overworld.Play(clearedLevel, _currentLevel, NextLevel);
+            return;
+        }
+
         if (victoryPanel == null)
             GetComponent<GameUI>()?.RebuildUI();
         if (victoryPanel != null)
             victoryPanel.SetActive(true);
-        _currentLevel++;
     }
 
+    /// <summary>
+    /// Replay the level the player just died on. The level counter is static so it survives the reload -
+    /// being eaten costs you your progress through this level, not the whole run.
+    /// </summary>
+    public void RetryLevel()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    /// <summary>Start the whole game over from level 1. Not what dying does - see RetryLevel.</summary>
     public void Restart()
     {
         Time.timeScale = 1f;
@@ -262,27 +357,31 @@ public class GameManager : MonoBehaviour
         floorSphere.GetComponent<Renderer>().material = floorMat;
         Object.Destroy(floorSphere.GetComponent<Collider>()); // visual only; gameplay uses water surface
 
-        // Water surface (globe) with caustics
+        // Water surface (globe)
         GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         sphere.name = "GlobeVisual";
         sphere.transform.SetParent(globeObj.transform);
         sphere.transform.localPosition = Vector3.zero;
         sphere.transform.localScale = Vector3.one * (arena.Radius * 2f);
-        Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
-        Material globeMat = waterShader != null
-            ? new Material(waterShader)
-            : new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        if (waterShader != null)
-        {
-            globeMat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.92f));
-            globeMat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
-            globeMat.SetFloat("_CausticScale", 1.2f);
-            globeMat.SetFloat("_CausticSpeed", 0.5f);
-            globeMat.SetFloat("_CausticStrength", 0.45f);
-            globeMat.SetFloat("_CausticContrast", 2.2f);
-        }
+        Material globeMat;
+        if (waterMaterial != null)
+            globeMat = Instantiate(waterMaterial);
         else
-            globeMat.color = new Color(0.15f, 0.25f, 0.45f);
+        {
+            Shader waterShader = Shader.Find("Universal Render Pipeline/Ocean Water");
+            globeMat = waterShader != null ? new Material(waterShader) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (waterShader != null)
+            {
+                globeMat.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.58f));
+                globeMat.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
+                globeMat.SetFloat("_CausticScale", 1.2f);
+                globeMat.SetFloat("_CausticSpeed", 0.5f);
+                globeMat.SetFloat("_CausticStrength", 0.45f);
+                globeMat.SetFloat("_CausticContrast", 2.2f);
+            }
+            else
+                globeMat.color = new Color(0.15f, 0.25f, 0.45f);
+        }
         sphere.GetComponent<Renderer>().material = globeMat;
 
         if (globeObj.GetComponent<GlobeLandmarks>() == null)
@@ -296,13 +395,36 @@ public class GameManager : MonoBehaviour
         var playerFishComp = player.AddComponent<Fish>();
         playerFishComp.SetSizeTier(1);
         player.AddComponent<PlayerFish>();
-        GameObject pVisual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        pVisual.name = "Visual";
-        pVisual.transform.SetParent(player.transform);
+        GameObject pVisual;
+        GameObject visualPrefab = Resources.Load<GameObject>("PlayerVisual");
+        if (visualPrefab != null)
+        {
+            pVisual = Instantiate(visualPrefab);
+            pVisual.name = "Visual";
+            pVisual.SetActive(true);
+            foreach (Transform c in pVisual.GetComponentsInChildren<Transform>(true))
+                c.gameObject.SetActive(true);
+            foreach (var r in pVisual.GetComponentsInChildren<Renderer>(true))
+                r.enabled = true;
+            foreach (var c in pVisual.GetComponentsInChildren<Collider>(true))
+                Destroy(c);
+        }
+        else
+        {
+            pVisual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            pVisual.name = "Visual";
+            Destroy(pVisual.GetComponent<Collider>());
+        }
+        // The fish models already import nose = +Z; the capsule fallback's long axis is +Y, so only it
+        // needs the -90 pitch to lie along the swim direction.
+        Vector3 visualRotation = visualPrefab != null ? playerVisualRotation : new Vector3(-90f, 0f, 0f);
+        pVisual.transform.SetParent(player.transform, false);
         pVisual.transform.localPosition = Vector3.zero;
-        pVisual.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f); // long axis = front/back
-        pVisual.transform.localScale = Vector3.one;
-        Object.Destroy(pVisual.GetComponent<Collider>());
+        pVisual.transform.localRotation = Quaternion.Euler(visualRotation);
+        float scale = visualPrefab != null ? GetPlayerVisualScale(pVisual) : 1f;
+        pVisual.transform.localScale = Vector3.one * scale;
+        playerFishComp.SetVisualRotationEuler(visualRotation);
+        playerFishComp.RefreshBodyMeasurement();
 
         // FishSpawner
         GameObject spawner = new GameObject("FishSpawner");

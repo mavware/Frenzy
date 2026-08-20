@@ -2,7 +2,7 @@ Shader "Universal Render Pipeline/Ocean Water"
 {
     Properties
     {
-        _BaseColor ("Water Color (Aqua)", Color) = (0.25, 0.72, 0.88, 0.92)
+        _BaseColor ("Water Color (Aqua)", Color) = (0.25, 0.72, 0.88, 0.58)
         _CausticColor ("Caustic Color (Hot Pink)", Color) = (1, 0.2, 0.55, 1)
         _CausticScale ("Caustic Scale", Range(0.3, 3)) = 1.2
         _CausticSpeed ("Caustic Speed", Range(0, 2)) = 0.5

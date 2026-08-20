@@ -23,9 +23,27 @@ public class PlayerFish : MonoBehaviour
     [Tooltip("Jump with Left Shift to avoid enemies (invulnerable while airborne).")]
     [SerializeField] private float jumpHeight = 2.5f;
     [SerializeField] private float jumpDuration = 0.4f;
+    [Tooltip("How much the model tilts up at the peak of the jump (degrees).")]
+    [Tooltip("Shape of the jump arc. 1 = plain parabola. Below 1 flattens the top, so the fish pops off " +
+        "the surface fast and hangs at the peak instead of tracing a lazy symmetric curve.")]
+    [Range(0.3f, 1.5f)]
+    [SerializeField] private float jumpHangShape = 0.65f;
+    [SerializeField] private float jumpTiltAngle = 35f;
+    [Tooltip("Flip pitch direction if the fish tilts the wrong way (e.g. nose down when ascending).")]
+    [SerializeField] private bool invertJumpTilt;
+
+    [Header("Animation speed")]
+    [Tooltip("Animator playback rate while airborne.")]
+    [SerializeField] private float airborneAnimationSpeed = 2.5f;
+    [Tooltip("Animator playback rate while dashing.")]
+    [SerializeField] private float dashAnimationSpeed = 2f;
+    [Tooltip("Animator playback rate when drifting with no forward input.")]
+    [SerializeField] private float idleAnimationSpeed = 0.5f;
 
     [Header("Eating")]
     [SerializeField] private float eatCooldown = 0.2f;
+    [Tooltip("Number of fish/birds to eat before gaining one size tier (slower growth = longer to win).")]
+    [SerializeField] private int fishRequiredToGrow = 3;
 
     [Header("Spawn")]
     [Tooltip("Seconds of invincibility after spawn so you aren't eaten immediately.")]
@@ -53,6 +71,7 @@ public class PlayerFish : MonoBehaviour
     private Vector3 _bounceStartOnSphere;
     private Vector3 _bounceTargetOnSphere;
     private float _bounceUntilTime = -1f;
+    private int _growthProgress;
 
     private void Awake()
     {
@@ -73,6 +92,18 @@ public class PlayerFish : MonoBehaviour
         ReadInput();
         Move();
         UpdateJump();
+        UpdateJumpTilt();
+        bool moving = moveInput.y > 0.01f;
+        // Keep Speed param > 0.1 so we stay in the Swim state; animator.speed carries the rest.
+        fish.SetMovementSpeed(1f);
+        // Airborne and dashing beat forward input: the fish is thrashing hard whether or not W is held,
+        // and previously a standing jump animated at the slow idle rate.
+        float animSpeed = moving ? 1f : idleAnimationSpeed;
+        if (IsAirborne())
+            animSpeed = airborneAnimationSpeed;
+        else if (Time.time < dashEndTime)
+            animSpeed = dashAnimationSpeed;
+        fish.SetAnimationSpeed(animSpeed);
         TryEat();
         CheckDeathFromLargerFish();
     }
@@ -97,10 +128,12 @@ public class PlayerFish : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Space))
         {
             dashEndTime = Time.time + dashDuration;
+            SoundManager.Play(GameSound.Dash);
         }
         if ((Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift)) && Time.time >= jumpStartTime + jumpDuration)
         {
             jumpStartTime = Time.time;
+            SoundManager.Play(GameSound.Jump);
         }
     }
 
@@ -142,11 +175,39 @@ public class PlayerFish : MonoBehaviour
         float t = (Time.time - jumpStartTime) / jumpDuration;
         if (t >= 0f && t < 1f)
         {
-            float height = jumpHeight * 4f * t * (1f - t);
+            // sin(pi*t) raised to a power below 1: same symmetric arc (so the jump tilt still reverses at
+            // the apex), but a sharper launch and a flatter, floatier top than a plain parabola.
+            float height = jumpHeight * Mathf.Pow(Mathf.Sin(Mathf.PI * t), jumpHangShape);
             sphericalMovement.SetJumpOffset(height);
         }
         else
             sphericalMovement.SetJumpOffset(0f);
+    }
+
+    private void UpdateJumpTilt()
+    {
+        Transform visual = transform.Find("Visual");
+        if (visual == null) return;
+        float t = (Time.time - jumpStartTime) / jumpDuration;
+        float tilt = 0f;
+        if (t >= 0f && t < 1f)
+        {
+            // Follow the arc: nose away from the globe while climbing, back towards it while falling, level
+            // at take-off, apex and landing. Jump height is 4h*t*(1-t), so vertical velocity reverses at
+            // t = 0.5 - which is exactly where this crosses zero. Negative pitches the nose up.
+            tilt = -jumpTiltAngle * Mathf.Sin(2f * Mathf.PI * t);
+        }
+        if (invertJumpTilt)
+            tilt = -tilt;
+
+        // Pitch about the model's OWN lateral axis. The previous version rotated about transform.forward,
+        // a world-space axis, while assigning the result to a local rotation - so the tilt came out
+        // different depending on where the fish stood on the globe and which way it faced, since the root's
+        // world orientation changes with both. Applying the pitch inside the model's frame (baseRot last)
+        // keeps "nose away from the globe" meaning the same thing everywhere.
+        Quaternion tiltRot = Quaternion.AngleAxis(tilt, Vector3.right);
+        Quaternion baseRot = Quaternion.Euler(fish.VisualRotationEuler);
+        visual.localRotation = baseRot * tiltRot;
     }
 
     private bool IsAirborne()
@@ -164,15 +225,15 @@ public class PlayerFish : MonoBehaviour
         {
             if (other == fish) continue;
             if (other.GetComponent<PlayerFish>() != null) continue;
-            if (!fish.CanEat(other)) continue;
+            // Every collision must resolve: player eats when same size or larger (player wins ties).
+            if (fish.SizeTier < other.SizeTier) continue;
             if (!fish.IsInContactRange(other)) continue;
 
             other.OnEatenBy(fish);
-            fish.SetSizeTier(fish.SizeTier + 1);
             lastEatTime = Time.time;
-
             if (GameManager.Instance != null)
                 GameManager.Instance.OnPlayerAteFish(other);
+            TryGrow();
 
             break;
         }
@@ -181,16 +242,27 @@ public class PlayerFish : MonoBehaviour
         foreach (Bird bird in allBirds)
         {
             if (fish.SizeTier <= bird.SizeTier) continue;
-            if (!bird.IsInContactRange(transform.position)) continue;
+            if (!bird.IsInContactRange(sphericalMovement.WorldPosition, fish.ContactRadius)) continue;
 
             bird.OnEatenBy(fish);
-            fish.SetSizeTier(fish.SizeTier + 1);
+            SoundManager.Play(GameSound.EatBird);
             lastEatTime = Time.time;
-
             if (GameManager.Instance != null)
                 GameManager.Instance.OnPlayerAteBird(bird);
+            TryGrow();
 
             break;
+        }
+    }
+
+    private void TryGrow()
+    {
+        _growthProgress++;
+        if (_growthProgress >= fishRequiredToGrow)
+        {
+            _growthProgress = 0;
+            fish.SetSizeTier(fish.SizeTier + 1);
+            SoundManager.Play(GameSound.Grow);
         }
     }
 
@@ -204,12 +276,13 @@ public class PlayerFish : MonoBehaviour
             if (other == fish) continue;
             if (other.GetComponent<PlayerFish>() != null) continue;
             if (!fish.WouldBeEatenBy(other)) continue;
-            if (other.SqrDistanceTo(fish) > other.ContactRadius * other.ContactRadius) continue;
+            if (!other.IsInContactRange(fish)) continue;
 
             // If we're airborne or just landed, we "landed on top" → bounce off instead of dying
             if (IsAirborne() || Time.time - (jumpStartTime + jumpDuration) < landedOnTopGraceTime)
             {
                 BounceOffLargerFish(other);
+                SoundManager.Play(GameSound.BounceOffLarger);
                 return;
             }
 
@@ -217,17 +290,16 @@ public class PlayerFish : MonoBehaviour
             return;
         }
 
-        if (!IsAirborne())
+        // Check larger birds (always, including when airborne — colliding with a bigger bird kills you).
+        Vector3 myWorldPos = sphericalMovement.WorldPosition;
+        Bird[] allBirds = FindObjectsByType<Bird>(FindObjectsSortMode.None);
+        foreach (Bird bird in allBirds)
         {
-            Bird[] allBirds = FindObjectsByType<Bird>(FindObjectsSortMode.None);
-            foreach (Bird bird in allBirds)
-            {
-                if (bird.SizeTier <= fish.SizeTier) continue;
-                if (!bird.IsInContactRange(transform.position)) continue;
+            if (bird.SizeTier <= fish.SizeTier) continue;
+            if (!bird.IsInContactRange(myWorldPos, fish.ContactRadius)) continue;
 
-                Die();
-                return;
-            }
+            Die();
+            return;
         }
     }
 
@@ -263,6 +335,7 @@ public class PlayerFish : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        SoundManager.Play(GameSound.Death);
         if (GameManager.Instance != null)
             GameManager.Instance.OnPlayerDied();
         else

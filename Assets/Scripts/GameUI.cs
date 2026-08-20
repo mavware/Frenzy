@@ -78,6 +78,8 @@ public class GameUI : MonoBehaviour
         gameManager = GetComponent<GameManager>();
         if (gameOverPanel == null || victoryPanel == null)
             BuildDefaultUI();
+        // Optional inspector-assigned button: a full reset to level 1. Dying uses RetryLevel instead,
+        // wired on the Game Over panel below.
         if (restartButton != null) restartButton.onClick.AddListener(() => gameManager.Restart());
         if (quitButton != null) quitButton.onClick.AddListener(() => gameManager.Quit());
     }
@@ -110,7 +112,7 @@ public class GameUI : MonoBehaviour
         }
 
         if (gameOverPanel == null)
-            gameOverPanel = CreatePanel("Game Over", new Color(0.2f, 0.1f, 0.1f, 0.9f), "You were eaten!", "Restart", () => gameManager.Restart());
+            gameOverPanel = CreatePanel("Game Over", new Color(0.2f, 0.1f, 0.1f, 0.9f), "You were eaten!", "Retry Level", () => gameManager.RetryLevel());
         if (victoryPanel == null)
             victoryPanel = CreatePanel("Victory", new Color(0.1f, 0.2f, 0.1f, 0.9f), "Level complete! You ate the biggest fish!", "Next Level", () => gameManager.NextLevel());
         if (scoreText == null)
