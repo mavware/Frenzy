@@ -27,7 +27,7 @@ public static class NormalizeFishMeshScale
     /// </summary>
     private const float TargetLengthAtScale1 = 5f;
 
-    [MenuItem("Tools/Globe Frenzy/Normalize Fish Mesh Scale")]
+    [MenuItem("Tools/Frenzy World/Normalize Fish Mesh Scale")]
     public static void Normalize()
     {
         string[] guids = AssetDatabase.FindAssets("t:Prefab", new[] { VisualFolder });

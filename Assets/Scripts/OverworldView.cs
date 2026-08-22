@@ -240,7 +240,7 @@ public class OverworldView : MonoBehaviour
 
     private void BuildUI(int fromLevel, int toLevel)
     {
-        _canvas = FindFirstObjectByType<Canvas>();
+        _canvas = UITheme.FindSceneCanvas();
         if (_canvas == null)
         {
             var go = new GameObject("OverworldCanvas");
@@ -278,10 +278,15 @@ public class OverworldView : MonoBehaviour
         if (_uiRoot == null) { _onContinue?.Invoke(); return; }
 
         Button btn = null;
-        btn = UITheme.CreateButton(_uiRoot.transform, "Continue", UITheme.VictoryAccent,
+        btn = UITheme.CreateButton(_uiRoot.transform, "Dive In", UITheme.VictoryAccent,
             new Vector2(0.40f, 0.07f), new Vector2(0.60f, 0.16f), () =>
             {
                 if (btn != null) btn.interactable = false;
+                // Pass the camera framing to the next level so it opens on this exact shot and simply
+                // flies down, instead of cutting to a fresh view and asking the player to start again.
+                Camera cam = Camera.main;
+                if (cam != null && _arena != null)
+                    LevelTransition.CaptureCamera(cam.transform.position, _arena.GetCenter());
                 _onContinue?.Invoke();
             });
     }

@@ -18,6 +18,11 @@ public class BirdSpawner : MonoBehaviour
     [Tooltip("Target count per tier (tier 0 = smallest).")]
     [SerializeField] private int[] tierCounts = { 10, 6, 3, 1 };
 
+    [Header("Spawn Placement")]
+    [Tooltip("Minimum arc distance (world units along the surface) between the player and a newly spawned bird.")]
+    [SerializeField] private float minDistanceFromPlayer = 8f;
+
+    private PlayerFish player;
     private int[] currentCounts;
 
     public void SetReferences(GlobeArena arena, GameObject prefab)
@@ -57,7 +62,7 @@ public class BirdSpawner : MonoBehaviour
     {
         if (globe == null || birdPrefab == null) return null;
 
-        Vector3 pos = globe.RandomPointOnSurface();
+        Vector3 pos = RandomPointAwayFromPlayer();
         Vector3 dir = (pos - globe.GetCenter()).normalized;
         GameObject go = Instantiate(birdPrefab, pos, Quaternion.identity);
 
@@ -69,10 +74,24 @@ public class BirdSpawner : MonoBehaviour
 
         ApplyVisual(go);
 
+        // A bird has to be strictly smaller than the player to be eaten, so a same-tier bird is neither
+        // prey nor a threat and stays untinted.
+        if (GameManager.Instance == null || GameManager.Instance.ThreatTinting)
+            ThreatTint.Attach(go, tier, tiesArePrey: false);
+
         if (tier < currentCounts.Length)
             currentCounts[tier]++;
 
         return go;
+    }
+
+    /// <summary>Picks a surface point at least <see cref="minDistanceFromPlayer"/> of arc away from the player.</summary>
+    private Vector3 RandomPointAwayFromPlayer()
+    {
+        if (player == null) player = FindFirstObjectByType<PlayerFish>();
+        if (player == null) return globe.RandomPointOnSurface();
+
+        return globe.RandomPointOnSurfaceAwayFrom(player.transform.position, minDistanceFromPlayer);
     }
 
     /// <summary>

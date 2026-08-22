@@ -123,6 +123,13 @@ public class Bird : MonoBehaviour
         sphericalMovement.SetHeightOffset(heightAboveGlobe);
         OrientVisual();
         ApplyScale();
+        ActorRegistry.Add(this);
+    }
+
+    /// <summary>By lifetime, not by enabled state - see ActorRegistry.</summary>
+    private void OnDestroy()
+    {
+        ActorRegistry.Remove(this);
     }
 
     private void OrientVisual()

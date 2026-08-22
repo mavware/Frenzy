@@ -30,19 +30,19 @@ public static class FishMaterialSetup
     /// <summary>The flat grey the FBX-embedded "cvbbc" materials use, so untextured fish keep their current look.</summary>
     private static readonly Color EmbeddedGrey = new Color(0.791f, 0.791f, 0.791f, 1f);
 
-    [MenuItem("Tools/Globe Frenzy/Apply Fish Materials")]
+    [MenuItem("Tools/Frenzy World/Apply Fish Materials")]
     public static void ApplyFishMaterials()
     {
         Run(usePlaceholderColors: false);
     }
 
-    [MenuItem("Tools/Globe Frenzy/Apply Fish Materials (Placeholder Colors)")]
+    [MenuItem("Tools/Frenzy World/Apply Fish Materials (Placeholder Colors)")]
     public static void ApplyPlaceholderColors()
     {
         Run(usePlaceholderColors: true);
     }
 
-    [MenuItem("Tools/Globe Frenzy/Clear Fish Material Remaps")]
+    [MenuItem("Tools/Frenzy World/Clear Fish Material Remaps")]
     public static void ClearFishMaterialRemaps()
     {
         string[] guids = AssetDatabase.FindAssets("t:Model", new[] { ModelsFolder });

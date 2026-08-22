@@ -29,7 +29,7 @@ public static class CreateAIFishAnimators
         "Assets/Models/FlowerHorn_Fish_01.FBX",
     };
 
-    [MenuItem("Tools/Globe Frenzy/Create AI Fish Animator Controllers")]
+    [MenuItem("Tools/Frenzy World/Create AI Fish Animator Controllers")]
     public static void CreateAllControllers()
     {
         if (!AssetDatabase.IsValidFolder("Assets/Resources"))
@@ -102,7 +102,7 @@ public static class CreateAIFishAnimators
     /// Repair looping on every fish model, not just the nine the controllers reference. Cheap insurance
     /// if a controller is ever re-pointed at a different variant.
     /// </summary>
-    [MenuItem("Tools/Globe Frenzy/Fix Fish Animation Looping")]
+    [MenuItem("Tools/Frenzy World/Fix Fish Animation Looping")]
     public static void FixAllFishClipLooping()
     {
         string[] guids = AssetDatabase.FindAssets("t:Model", new[] { "Assets/Models" });
@@ -136,7 +136,7 @@ public static class CreateAIFishAnimators
     /// and leaves the rest frozen. This builds one controller per visual prefab and attaches it there, so
     /// the spawner does not have to guess which controller fits the model it picked.
     /// </summary>
-    [MenuItem("Tools/Globe Frenzy/Create Per-Variant Fish Animators")]
+    [MenuItem("Tools/Frenzy World/Create Per-Variant Fish Animators")]
     public static void CreatePerVariantControllers()
     {
         if (!AssetDatabase.IsValidFolder(OutputFolder))

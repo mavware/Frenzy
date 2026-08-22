@@ -12,7 +12,7 @@ public static class CreatePlayerFishAnimator
     private const string ControllerPath = "Assets/Resources/PlayerFishAnimator.controller";
     private const string SpeedParam = "Speed";
 
-    [MenuItem("Tools/Globe Frenzy/Create Player Fish Animator Controller")]
+    [MenuItem("Tools/Frenzy World/Create Player Fish Animator Controller")]
     public static void CreateController()
     {
         Object[] assets = AssetDatabase.LoadAllAssetsAtPath(FbxPath);

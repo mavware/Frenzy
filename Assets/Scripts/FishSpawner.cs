@@ -15,6 +15,13 @@ public class FishSpawner : MonoBehaviour
     [SerializeField] private float respawnDelay = 2f;
     [SerializeField] private bool maintainPopulation = true;
 
+    [Header("Spawn Placement")]
+    [Tooltip("Minimum arc distance (world units along the surface) between the player and a newly spawned fish.")]
+    [SerializeField] private float minDistanceFromPlayer = 8f;
+    [Tooltip("Extra arc distance required for fish big enough to eat the player.")]
+    [SerializeField] private float extraDistanceForThreats = 4f;
+
+    private PlayerFish player;
     private int[] tierCounts;
     private int[] currentCounts;
     private int bossTier;
@@ -84,7 +91,7 @@ public class FishSpawner : MonoBehaviour
     {
         if (globe == null || aiFishPrefab == null) return null;
 
-        Vector3 pos = globe.RandomPointOnSurface();
+        Vector3 pos = RandomPointAwayFromPlayer(tier);
         GameObject go = Instantiate(aiFishPrefab, pos, Quaternion.identity);
 
         Fish f = go.GetComponent<Fish>();
@@ -102,10 +109,36 @@ public class FishSpawner : MonoBehaviour
 
         ApplyVisual(go, tier);
 
+        // After ApplyVisual: the marker sizes itself off BodyRadius, which is measured from the mesh that
+        // call just swapped in.
+        if (f != null && tier == bossTier)
+            BossMarker.Attach(f);
+
+        // Also after ApplyVisual - the tint takes material instances off the Visual that call just built.
+        // Ties go to the player when eating fish, so a same-tier fish is prey.
+        if (GameManager.Instance == null || GameManager.Instance.ThreatTinting)
+            ThreatTint.Attach(go, tier, tiesArePrey: true);
+
         if (tier < currentCounts.Length)
             currentCounts[tier]++;
 
         return go;
+    }
+
+    /// <summary>
+    /// Picks a surface point that is at least <see cref="minDistanceFromPlayer"/> of arc away from the player,
+    /// plus <see cref="extraDistanceForThreats"/> if this fish is big enough to eat the player.
+    /// </summary>
+    private Vector3 RandomPointAwayFromPlayer(int tier)
+    {
+        if (player == null) player = FindFirstObjectByType<PlayerFish>();
+        if (player == null) return globe.RandomPointOnSurface();
+
+        Fish playerFish = player.GetComponent<Fish>();
+        bool isThreat = playerFish == null || tier > playerFish.SizeTier;
+        float required = minDistanceFromPlayer + (isThreat ? extraDistanceForThreats : 0f);
+
+        return globe.RandomPointOnSurfaceAwayFrom(player.transform.position, required);
     }
 
     /// <summary>Replace the placeholder Visual child with the correct fish model for this tier/level.</summary>
@@ -208,11 +241,12 @@ public class FishSpawner : MonoBehaviour
     private void TryRespawnOne()
     {
         if (tierCounts == null || currentCounts == null) return;
-        Fish[] all = FindObjectsByType<Fish>(FindObjectsSortMode.None);
+        var all = ActorRegistry.AllFish;
         int[] present = new int[tierCounts.Length];
-        foreach (Fish f in all)
+        for (int i = 0; i < all.Count; i++)
         {
-            if (f.GetComponent<PlayerFish>() != null) continue;
+            Fish f = all[i];
+            if (f == null || f.IsPlayer) continue;
             if (f.SizeTier < present.Length)
                 present[f.SizeTier]++;
         }

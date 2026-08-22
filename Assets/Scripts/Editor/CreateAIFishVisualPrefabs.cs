@@ -57,7 +57,7 @@ public static class CreateAIFishVisualPrefabs
         "Assets/Models/FlowerHorn_Fish_01.FBX",
     };
 
-    [MenuItem("Tools/Globe Frenzy/Create AI Fish Visual Prefabs")]
+    [MenuItem("Tools/Frenzy World/Create AI Fish Visual Prefabs")]
     public static void CreateAllVisualPrefabs()
     {
         if (!AssetDatabase.IsValidFolder("Assets/Resources"))

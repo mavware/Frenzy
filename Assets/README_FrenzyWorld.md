@@ -1,4 +1,4 @@
-# Globe Frenzy – Setup Guide
+# Frenzy World – Setup Guide
 
 Top-down 3D game: swim around a globe, eat smaller fish, avoid larger fish, grow, and win by eating the biggest fish.
 
@@ -36,8 +36,29 @@ Top-down 3D game: swim around a globe, eat smaller fish, avoid larger fish, grow
 
 ## Controls
 
-- **WASD** (or Arrow keys) – move on the globe.
-- Eat smaller fish by touching them; avoid larger fish. Eating the largest (boss) fish wins the game.
+Also listed in-game on the level-start screen and in the pause menu (`UITheme.Controls` is the one source
+for all three).
+
+- **W** (or Up) – swim forward.
+- **A / D** (or Left / Right) – turn in place.
+- **Space** – dash.
+- **Shift** – jump (invulnerable while airborne; landing on a larger fish bounces you off).
+- **Enter** – fish colour picker.
+- **M** – mute / unmute.
+- **Esc** – pause (Resume / Retry Level / Sound / Quit).
+
+Eat smaller fish by touching them; avoid larger fish. Eating the boss fish clears the level.
+
+## Reading the screen
+
+- **Corner pill** – your size tier against the boss's, the tier comparison being the thing that decides
+  every collision. It reads `BOSS READY` once you are big enough to eat the boss (ties go to you). Below
+  it, one pip per fish still needed to gain a tier, then the level and score.
+- **Tinting** – anything big enough to eat you is tinted warm red, anything you can eat cool green.
+  Turn it off with *Threat Tinting* on **GameManager**.
+- **Flickering** – you are in the spawn grace period and cannot be eaten.
+- **Gold arrow at the screen edge** – the way to the boss while it is off screen or behind the horizon.
+  Once it is in view, the gold chevron hovering over it takes over.
 
 ## Tuning
 

@@ -28,7 +28,7 @@ public static class CreateBirdVisuals
     /// buzz at 1.0; this stretches it to a calmer ~0.7s per beat.</summary>
     private const float FlapAnimationSpeed = 0.45f;
 
-    [MenuItem("Tools/Globe Frenzy/Setup Bird Visuals")]
+    [MenuItem("Tools/Frenzy World/Setup Bird Visuals")]
     public static void SetupBirdVisuals()
     {
         string[] modelGuids = AssetDatabase.FindAssets("t:Model", new[] { ModelsFolder });

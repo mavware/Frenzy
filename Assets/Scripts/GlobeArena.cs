@@ -6,7 +6,13 @@ using UnityEngine;
 /// </summary>
 public class GlobeArena : MonoBehaviour
 {
-    [SerializeField] private float radius = 10f;
+    /// <summary>
+    /// Size of the play globe. Setup Scene, GameManager's runtime build and the authored scene all read
+    /// this, so the world is one size everywhere instead of three that drift apart.
+    /// </summary>
+    public const float DefaultRadius = 60f;
+
+    [SerializeField] private float radius = DefaultRadius;
     [Tooltip("Depth of ocean floor below water surface (world units).")]
     [SerializeField] private float oceanFloorDepth = 0.8f;
     [SerializeField] private bool showGizmo = true;
@@ -44,6 +50,34 @@ public class GlobeArena : MonoBehaviour
     {
         Vector3 dir = Random.insideUnitSphere.normalized;
         return GetCenter() + dir * radius;
+    }
+
+    /// <summary>
+    /// Returns a random surface point at least <paramref name="minArcDistance"/> of arc away from
+    /// <paramref name="avoidPoint"/>. Rejection-samples; if the requirement can't be met (too large for this
+    /// globe), returns the furthest candidate it found so the caller always gets a usable point.
+    /// </summary>
+    public Vector3 RandomPointOnSurfaceAwayFrom(Vector3 avoidPoint, float minArcDistance, int attempts = 30)
+    {
+        // Can't ask for more than half a great circle -- that's the antipode.
+        float required = Mathf.Min(minArcDistance, Mathf.PI * radius * 0.9f);
+
+        Vector3 best = Vector3.zero;
+        float bestDistance = -1f;
+
+        for (int i = 0; i < attempts; i++)
+        {
+            Vector3 candidate = RandomPointOnSurface();
+            float distance = ArcDistance(candidate, avoidPoint);
+            if (distance >= required) return candidate;
+            if (distance > bestDistance)
+            {
+                bestDistance = distance;
+                best = candidate;
+            }
+        }
+
+        return best;
     }
 
     /// <summary>Distance along the surface (arc) between two points on the sphere, in world units.</summary>

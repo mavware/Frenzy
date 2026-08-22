@@ -4,31 +4,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-**Globe Frenzy** — a Unity 6 (`6000.3.10f1`, URP) arcade game. You swim as a fish on the *outside surface of a sphere*, eat smaller fish, avoid bigger ones, grow, and beat the level by eating the boss fish. See `Assets/README_GlobeFrenzy.md` for the manual scene-setup guide and control list.
+**Frenzy World** — a Unity 6 (`6000.3.10f1`, URP) arcade game. You swim as a fish on the *outside surface of a sphere*, eat smaller fish, avoid bigger ones, grow, and beat the level by eating the boss fish. See `Assets/README_FrenzyWorld.md` for the manual scene-setup guide and control list.
 
 ## Working in this repo
 
 The Unity Editor is usually open on this project while you work.
 
 - **C# edits are safe** — Unity hot-reloads them. After editing, ask the user to check the Console, or read compile errors from `~/Library/Logs/Unity/Editor.log`.
-- **Do not hand-edit `.unity`, `.prefab`, or `.asset` files.** The open Editor holds them in memory and will overwrite your changes on save. Change them instead by writing/extending an editor script under `Assets/Scripts/Editor/` and asking the user to run its `Tools > Globe Frenzy > …` menu item.
+- **Do not hand-edit `.unity`, `.prefab`, or `.asset` files.** The open Editor holds them in memory and will overwrite your changes on save. Change them instead by writing/extending an editor script under `Assets/Scripts/Editor/` and asking the user to run its `Tools > Frenzy World > …` menu item.
 - Batch-mode compile (`/Applications/Unity/Hub/Editor/6000.3.10f1/Unity.app/Contents/MacOS/Unity -batchmode -quit -projectPath . -logFile -`) requires the Editor to be **closed** — it takes the `Library/` lock. Don't run it without asking.
 - There are no tests for game code. The only test assembly (`kTools.Mirrors.Editor.Tests`) belongs to the third-party water asset.
 
-### Editor tool pipeline (`Tools > Globe Frenzy`)
+### Editor tool pipeline (`Tools > Frenzy World`)
 
 Asset generation is ordered — later steps consume the output of earlier ones:
 
 1. **Create AI Fish Visual Prefabs** — strips colliders from `Assets/Models/*.FBX` → `Assets/Resources/AIFishVisuals/*.prefab`
 2. **Create AI Fish Animator Controllers** → `Assets/Resources/FishAnimators/*.controller`
 3. **Setup AI Fish Tier Config** — builds `Assets/Resources/FishTierConfig.asset`, wiring the above into tiers/bosses
-4. **Setup Scene** — builds the full playable hierarchy (Globe, Player, GameManager, FishSpawner, camera)
+4. **Setup Scene** — runs `GlobeSceneBuilder` against the AssetDatabase, baking the full playable hierarchy into the open scene (Globe + water/floor, Player + fish visual, GameManager, FishSpawner, BirdSpawner, camera). Idempotent: re-run it after changing the builder to bring the saved scene back in step.
+5. **Fix Build Settings Scenes** — one-off; keeps `FrenzyWorld.unity` as scene 0. Already run.
 
-Adding a new fish species means adding its FBX name to the arrays in **both** `CreateAIFishVisualPrefabs.cs` and `GlobeFrenzySetup.SetupAIFishTierConfig()`, then re-running steps 1–3.
+Adding a new fish species means adding its FBX name to the arrays in **both** `CreateAIFishVisualPrefabs.cs` and `FrenzyWorldSetup.SetupAIFishTierConfig()`, then re-running steps 1–3.
 
 ### Scenes
 
-`Assets/Some scene.unity` is the real playable scene. `Assets/Scenes/SampleScene.unity` is the empty template but is the only scene in Build Settings — a build currently ships the empty scene, and it only "works" because `GameManager.CreateRuntimeSetup()` rebuilds everything at runtime.
+`Assets/Scenes/FrenzyWorld.unity` is the real playable scene and is scene 0 in Build Settings. `Assets/Scenes/SampleScene.unity` is the empty template, still listed but disabled. Level progression is `SceneManager.LoadScene(GetActiveScene().name)`, so the scene can be renamed freely — nothing loads it by a hardcoded name.
 
 ## Architecture
 
@@ -46,7 +47,7 @@ Never write `transform.position` or `transform.rotation` for gameplay objects. G
 
 ### No physics, no colliders
 
-Eating and death are distance checks in `PlayerFish.Update()` (`TryEat`, `CheckDeathFromLargerFish`), which call `FindObjectsByType<Fish>()` **every frame**. This is the hot path — if fish counts grow, that's the thing to fix (cache the list, or have `FishSpawner` maintain a registry). Colliders are deliberately stripped from visual prefabs.
+Eating and death are distance checks in `PlayerFish.Update()` (`TryEat`, `CheckDeathFromLargerFish`); AI steering is the same kind of check in `AIFish.ScanNeighbours()`. All of them walk **`ActorRegistry`** — static lists that `Fish` and `Bird` add themselves to in `Awake` and remove themselves from in `OnDestroy` — rather than calling `FindObjectsByType` per check, which was the frame hitch. Membership is by lifetime, not enabled state, and entries can be null mid-frame (`Destroy` is deferred), so **null-check as you iterate**. Colliders are deliberately stripped from visual prefabs.
 
 Player growth is gated on a counter, not on tier parity: eating `fishRequiredToGrow` (default 3) creatures of any tier grants +1 tier.
 
@@ -54,8 +55,9 @@ Player growth is gated on a counter, not on tier parity: eating `fishRequiredToG
 
 `GameManager` is `DontDestroyOnLoad` with a **`static int _currentLevel`** that survives scene loads. Level progression is just "reload the same scene with level+1":
 
-- `OnSceneLoaded` → if no `GlobeArena` exists, `CreateRuntimeSetup()` builds the entire hierarchy in code; otherwise it *patches* the authored scene (`EnsureGlobeOceanSetup`, `EnsurePlayerVisual`, `EnsurePlayerOnEquator`, `EnsureBirdSpawner`) and re-applies the skybox.
-- Consequence: the scene exists in two parallel forms — authored in `Some scene.unity` and constructed in `GameManager`/`GlobeFrenzySetup`. **Gameplay-object changes usually need to be made in all the places that build them**, or they'll silently apply only to a fresh runtime build or only to the saved scene.
+- `OnSceneLoaded` → `GlobeSceneBuilder.Build()` (find-or-create for every object, so it both builds a scene that loads empty and completes the authored one), then re-applies the skybox.
+- **`GlobeSceneBuilder` is the single definition of what a level contains.** `GameManager` runs it at runtime and `Tools > Frenzy World > Setup Scene` runs it when authoring; the only thing that differs is where assets come from, behind `IGlobeSceneAssets` (`RuntimeGlobeSceneAssets` = `Resources` + `Instantiate` + per-instance materials; `EditorGlobeSceneAssets` = `AssetDatabase` + prefab links + shared material/mesh assets). **Add gameplay objects there, not in `GameManager` or `FrenzyWorldSetup`.**
+- The saved `FrenzyWorld.unity` is still a third copy of the same hierarchy, but it is now produced by the builder — re-run Setup Scene rather than hand-authoring objects it owns.
 - `BossTier = min(bossTierBase + level, maxSizeTier)`; eating a fish at `BossTier` triggers `Victory()`, which increments the static level.
 
 `FishSpawner.Start()` reads `GameManager.Instance.CurrentLevel`/`BossTier` and derives per-tier counts from a formula (`12 + level*3 - tier*2`, one boss at top tier) — `tierCounts` in the inspector is overwritten at runtime.
@@ -74,7 +76,17 @@ Animation is driven by a single `Speed` float on the Animator plus `animator.spe
 
 ### Input
 
-`PlayerFish.ReadInput()` reads legacy `Input.GetAxisRaw` **and** falls back to the new Input System (`Keyboard.current`) under `#if ENABLE_INPUT_SYSTEM`. Keep both paths when touching input. W = forward, A/D = turn in place, Space = dash, Shift = jump (invulnerable while airborne; landing on a larger fish bounces instead of killing).
+`PlayerFish.ReadInput()` reads legacy `Input.GetAxisRaw` **and** falls back to the new Input System (`Keyboard.current`) under `#if ENABLE_INPUT_SYSTEM`. Keep both paths when touching input. W = forward, A/D = turn in place, Space = dash, Shift = jump (invulnerable while airborne; landing on a larger fish bounces instead of killing), Enter = colour picker, Esc = pause, M = mute.
+
+The control list itself lives once, in `UITheme.Controls`, and is drawn by both the level-start screen and the pause menu — add a key there and both pick it up.
+
+### UI
+
+`UITheme` holds the palette, the procedurally generated sprites (nothing is imported, because the scene exists in two parallel forms and inspector-wired assets only work in one) and the factories the panels are built from.
+
+Two singletons keep a canvas alive across scene loads — `PauseMenu` (Esc) and `PlayerColorMenu` (Enter) — both self-bootstrapping from `RuntimeInitializeOnLoadMethod` so neither form of the scene has to wire them. Their canvases carry a **`PersistentOverlayCanvas`** marker, and level UI finds its canvas through **`UITheme.FindSceneCanvas()`**, which skips them: parenting level UI to a surviving canvas would stack a second copy of it on every level change. Both freeze the game with `Time.timeScale = 0` and restore the previous value, and both make `PlayerFish.Update` early-return, since it would otherwise keep resolving eats and deaths behind the menu.
+
+The HUD (`GameUI`) leads on **your tier against `GameManager.BossTier`** — that comparison decides every collision — with growth pips under it (`PlayerFish.GrowthProgress` / `FishRequiredToGrow`). `BossArrow` pins a screen-edge arrow to the boss whenever it is off screen or behind the globe's horizon; `BossMarker` covers the case where you can already see it. `ThreatTint` multiplies a red or green tint onto each AI creature's material instances by tier against the player, refreshed only when the player's tier changes; `GameManager.threatTinting` turns it off.
 
 ### Rendering
 

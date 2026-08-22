@@ -18,47 +18,100 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 849b8ebd30500405990b035cccc081ca, type: 3}
     volume: 0.7
     pitchVariation: 0.1
+    pitch: 1
     minInterval: 0.06
+    maxSeconds: 0
   - sound: 1
     clips: []
     volume: 1
     pitchVariation: 0
+    pitch: 1
     minInterval: 0.5
+    maxSeconds: 0
   - sound: 2
     clips: []
     volume: 0.7
     pitchVariation: 0.1
+    pitch: 1
     minInterval: 0.06
+    maxSeconds: 0
   - sound: 3
     clips: []
     volume: 0.9
     pitchVariation: 0.03
+    pitch: 1
     minInterval: 0.2
+    maxSeconds: 0
   - sound: 4
-    clips: []
-    volume: 0.6
+    clips:
+    - {fileID: 8300000, guid: 3e5c044e5f7664003bea2f95d4067d9f, type: 3}
+    volume: 0.25
     pitchVariation: 0.08
+    pitch: 1
     minInterval: 0.1
+    maxSeconds: 0
   - sound: 5
-    clips: []
+    clips:
+    - {fileID: 8300000, guid: c6c790cdf566e4122919851c11395523, type: 3}
     volume: 0.6
     pitchVariation: 0.08
+    pitch: 1
     minInterval: 0.1
+    maxSeconds: 0
   - sound: 6
-    clips: []
+    clips:
+    - {fileID: 8300000, guid: 113aa500990c9465b81406d78ea550b3, type: 3}
     volume: 0.8
     pitchVariation: 0.06
+    pitch: 1
     minInterval: 0.2
+    maxSeconds: 0
   - sound: 7
-    clips: []
+    clips:
+    - {fileID: 8300000, guid: 9f046585776ee418099476ab929ffb5a, type: 3}
     volume: 1
     pitchVariation: 0
+    pitch: 1
     minInterval: 1
+    maxSeconds: 0
   - sound: 8
     clips: []
     volume: 1
     pitchVariation: 0
+    pitch: 1
     minInterval: 1
-  musicTrack: {fileID: 8300000, guid: df62f6a0036d54e119e1af40632cc6f0, type: 3}
+    maxSeconds: 0
+  - sound: 9
+    clips:
+    - {fileID: 8300000, guid: 61bdbe763d01b41c0a2dbaaed1689ea0, type: 3}
+    volume: 0.7
+    pitchVariation: 0.06
+    pitch: 1
+    minInterval: 0.1
+    maxSeconds: 0
+  - sound: 10
+    clips: []
+    volume: 1
+    pitchVariation: 0
+    pitch: 1
+    minInterval: 1
+    maxSeconds: 0
+  - sound: 11
+    clips:
+    - {fileID: 8300000, guid: 89b0408269f2f4d549efa840e5861057, type: 3}
+    volume: 0.9
+    pitchVariation: 0
+    pitch: 1
+    minInterval: 0.5
+    maxSeconds: 1.1
+  - sound: 12
+    clips:
+    - {fileID: 8300000, guid: b5dd03b567f5a46daabc160626d2429b, type: 3}
+    volume: 0.07
+    pitchVariation: 0
+    pitch: 2.01
+    minInterval: 0
+    maxSeconds: 0
+  musicTrack: {fileID: 8300000, guid: 7e231849be911435193e6c3f745d03ab, type: 3}
   musicVolume: 0.35
   musicFadeInSeconds: 1.5

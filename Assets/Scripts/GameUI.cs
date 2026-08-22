@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -19,17 +20,31 @@ public class GameUI : MonoBehaviour
     private GameManager gameManager;
     private Canvas canvas;
 
+    // HUD pieces built alongside the score line.
+    private Text tierText;
+    private Text bossText;
+    private Text mutedText;
+    private RectTransform pipsRow;
+    private readonly List<Image> pips = new List<Image>();
+    private PlayerFish player;
+
     public void RebuildUI()
     {
         gameOverPanel = null;
         victoryPanel = null;
         scoreText = null;
+        tierText = null;
+        bossText = null;
+        mutedText = null;
+        pipsRow = null;
+        pips.Clear();
+        player = null;
         BuildDefaultUI();
     }
 
     public void ShowLevelFade()
     {
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
+        if (canvas == null) canvas = UITheme.FindSceneCanvas();
         if (canvas != null && gameManager != null)
             StartCoroutine(LevelFadeCoroutine());
     }
@@ -118,8 +133,93 @@ public class GameUI : MonoBehaviour
 
     private void Update()
     {
-        if (scoreText != null && gameManager != null && !gameManager.IsGameOver)
-            scoreText.text = "Score: " + gameManager.Score + "  Level: " + gameManager.CurrentLevel;
+        if (gameManager == null || gameManager.IsGameOver) return;
+
+        if (mutedText != null)
+            mutedText.enabled = SoundManager.IsMuted;
+
+        if (scoreText != null)
+            scoreText.text = "Level " + gameManager.CurrentLevel + "   Score " + gameManager.Score;
+
+        if (player == null) player = PlayerFish.Current;
+        UpdateTierReadout();
+        UpdateGrowthPips();
+    }
+
+    /// <summary>
+    /// Your tier against the boss's. That comparison is the whole game - it says whether the fish in front
+    /// of you is food or death, and how far you have to grow to end the level - so it takes the HUD's
+    /// biggest line. Score and level are trivia by comparison and sit under it.
+    /// </summary>
+    private void UpdateTierReadout()
+    {
+        if (tierText == null || bossText == null) return;
+
+        int bossTier = gameManager.BossTier;
+        int playerTier = PlayerFish.CurrentTier;
+
+        tierText.text = playerTier >= 0 ? "Tier " + playerTier : "Tier -";
+        if (playerTier >= bossTier)
+        {
+            // Ties go to the player, so reaching the boss's tier is enough to eat it.
+            bossText.text = "BOSS READY";
+            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.unscaledTime * 5f);
+            bossText.color = Color.Lerp(UITheme.Foam, UITheme.VictoryAccent, pulse);
+        }
+        else
+        {
+            bossText.text = "Boss " + bossTier;
+            bossText.color = UITheme.VictoryAccent;
+        }
+    }
+
+    /// <summary>
+    /// One pip per meal still needed to grow. Growth is a hidden counter otherwise - you gain a tier with
+    /// no warning, and the warning is exactly what you want when a fish one tier up is closing on you.
+    /// </summary>
+    private void UpdateGrowthPips()
+    {
+        if (pipsRow == null) return;
+
+        int required = player != null ? player.FishRequiredToGrow : 3;
+        if (pips.Count != required)
+            BuildPips(required);
+
+        int filled = player != null ? player.GrowthProgress : 0;
+        for (int i = 0; i < pips.Count; i++)
+        {
+            if (pips[i] == null) continue;
+            pips[i].color = i < filled
+                ? UITheme.VictoryAccent
+                : new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.22f);
+        }
+    }
+
+    private void BuildPips(int count)
+    {
+        foreach (Image pip in pips)
+            if (pip != null) Destroy(pip.gameObject);
+        pips.Clear();
+
+        const float diameter = 20f, spacing = 26f;
+        for (int i = 0; i < count; i++)
+        {
+            var go = new GameObject("Pip" + i);
+            go.transform.SetParent(pipsRow, false);
+            var img = go.AddComponent<Image>();
+            img.sprite = UITheme.Circle;
+            img.raycastTarget = false;
+
+            // Explicit size rather than stretched anchors, so the pips stay round whatever the pill's
+            // aspect works out to.
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.sizeDelta = new Vector2(diameter, diameter);
+            rt.anchoredPosition = new Vector2(i * spacing, 0f);
+
+            pips.Add(img);
+        }
     }
 
     private void BuildDefaultUI()
@@ -131,7 +231,7 @@ public class GameUI : MonoBehaviour
             es.AddComponent<StandaloneInputModule>();
         }
 
-        canvas = FindFirstObjectByType<Canvas>();
+        canvas = UITheme.FindSceneCanvas();
         if (canvas == null)
         {
             GameObject go = new GameObject("GameCanvas");
@@ -150,7 +250,8 @@ public class GameUI : MonoBehaviour
             victoryPanel = CreatePanel("Victory", UITheme.VictoryTint, UITheme.VictoryAccent,
                 "LEVEL CLEAR", "You ate the biggest fish in the sea.", "Next Level", () => gameManager.NextLevel());
         if (scoreText == null)
-            scoreText = CreateScoreText();
+            scoreText = CreateHud();
+        BossArrow.Attach(canvas);
 
         gameManager.SetUIPanels(gameOverPanel, victoryPanel);
         gameOverPanel.SetActive(false);
@@ -192,7 +293,11 @@ public class GameUI : MonoBehaviour
         return panel;
     }
 
-    private Text CreateScoreText()
+    /// <summary>
+    /// The corner pill: your tier against the boss's on the top line, the pips towards your next tier and
+    /// the level/score on the bottom one. Returns the score line, which Update writes to.
+    /// </summary>
+    private Text CreateHud()
     {
         GameObject pill = new GameObject("ScorePill");
         pill.transform.SetParent(canvas.transform, false);
@@ -207,12 +312,37 @@ public class GameUI : MonoBehaviour
         rt.anchorMax = new Vector2(0, 1);
         rt.pivot = new Vector2(0, 1);
         rt.anchoredPosition = new Vector2(24, -24);
-        // Wide enough for the full "Score: nn  Level: n" string at this size; the old 200x40 clipped it.
-        rt.sizeDelta = new Vector2(440, 68);
+        rt.sizeDelta = new Vector2(460, 104);
 
-        Text t = UITheme.CreateText(pill.transform, "Label", "Score: 0", 38, UITheme.Foam,
-            new Vector2(0.06f, 0f), new Vector2(0.98f, 1f), FontStyle.Bold);
-        t.alignment = TextAnchor.MiddleLeft;
-        return t;
+        tierText = UITheme.CreateText(pill.transform, "Tier", "Tier 0", 34, UITheme.Foam,
+            new Vector2(0.045f, 0.50f), new Vector2(0.50f, 0.95f), FontStyle.Bold);
+        tierText.alignment = TextAnchor.MiddleLeft;
+
+        bossText = UITheme.CreateText(pill.transform, "Boss", "Boss 4", 34, UITheme.VictoryAccent,
+            new Vector2(0.50f, 0.50f), new Vector2(0.955f, 0.95f), FontStyle.Bold);
+        bossText.alignment = TextAnchor.MiddleRight;
+
+        var pipsGo = new GameObject("GrowthPips");
+        pipsGo.transform.SetParent(pill.transform, false);
+        pipsRow = UITheme.Stretch(pipsGo, new Vector2(0.045f, 0.10f), new Vector2(0.55f, 0.45f));
+
+        Text score = UITheme.CreateText(pill.transform, "Score", "Level 1   Score 0", 24,
+            new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.8f),
+            new Vector2(0.50f, 0.08f), new Vector2(0.955f, 0.46f));
+        score.alignment = TextAnchor.MiddleRight;
+
+        // Sits under the pill and only appears while muted, so the M key is never a silent mystery.
+        mutedText = UITheme.CreateText(canvas.transform, "MutedNotice", "Sound off  (M)", 24,
+            new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.7f),
+            Vector2.zero, Vector2.zero);
+        RectTransform mutedRt = mutedText.GetComponent<RectTransform>();
+        mutedRt.anchorMin = mutedRt.anchorMax = new Vector2(0, 1);
+        mutedRt.pivot = new Vector2(0, 1);
+        mutedRt.sizeDelta = new Vector2(260, 34);
+        mutedRt.anchoredPosition = new Vector2(28, -136);
+        mutedText.alignment = TextAnchor.MiddleLeft;
+        mutedText.enabled = SoundManager.IsMuted;
+
+        return score;
     }
 }

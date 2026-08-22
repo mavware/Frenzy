@@ -44,6 +44,26 @@ public class Fish : MonoBehaviour
 
     public int SizeTier => sizeTier;
 
+    private bool _isPlayerChecked;
+    private bool _isPlayer;
+
+    /// <summary>
+    /// True when this is the player's fish. Cached: the proximity loops ask this of every fish in the
+    /// level several times a frame, and GetComponent is not free at that rate.
+    /// </summary>
+    public bool IsPlayer
+    {
+        get
+        {
+            if (!_isPlayerChecked)
+            {
+                _isPlayer = GetComponent<PlayerFish>() != null;
+                _isPlayerChecked = true;
+            }
+            return _isPlayer;
+        }
+    }
+
     /// <summary>World-space radius of this fish's body, measured from the Visual mesh and scaled by tier.</summary>
     public float BodyRadius => LocalBodyRadius * CurrentScale;
     public float EatRadius => BodyRadius;
@@ -127,6 +147,13 @@ public class Fish : MonoBehaviour
         _animator = GetComponentInChildren<Animator>();
         OrientCapsuleVisual();
         ApplyScale();
+        ActorRegistry.Add(this);
+    }
+
+    /// <summary>By lifetime, not by enabled state - see ActorRegistry.</summary>
+    protected virtual void OnDestroy()
+    {
+        ActorRegistry.Remove(this);
     }
 
     /// <summary>Call each frame with movement speed (0 = idle, 1 = normal move). Drives Animator parameter for swim animation.</summary>

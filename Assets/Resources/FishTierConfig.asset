@@ -76,16 +76,19 @@ MonoBehaviour:
     animatorController: {fileID: 9100000, guid: 15362faf589434e7bb2fea1948a4ff7e, type: 2}
   bossEntries:
   - level: 1
+    displayName: Arowana
     visualPrefab: {fileID: 3540531384213274904, guid: 602313974638d40a7a453cf211119afc, type: 3}
     meshScale: 50
     visualRotationEuler: {x: 0, y: 0, z: 0}
     animatorController: {fileID: 9100000, guid: 64350506db80347cab62de23be274ffa, type: 2}
   - level: 2
+    displayName: Sting Ray
     visualPrefab: {fileID: 3278969813231985037, guid: 02a3c30efd76749458d6e059e9018187, type: 3}
     meshScale: 50
     visualRotationEuler: {x: 0, y: 0, z: 0}
     animatorController: {fileID: 9100000, guid: 3aa8b0de21dd346dbbd6e2adb4097890, type: 2}
   - level: 3
+    displayName: Flowerhorn
     visualPrefab: {fileID: 7298889078269135160, guid: 39b7ba3f580cf4c608dffaa0c766ff74, type: 3}
     meshScale: 50
     visualRotationEuler: {x: 0, y: 0, z: 0}

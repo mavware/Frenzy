@@ -18,6 +18,8 @@ public class PlayerFish : MonoBehaviour
     [SerializeField] private float turnSpeed = 180f;
     [Header("Dash")]
     [SerializeField] private float dashSpeed = 14f;
+    [Tooltip("Shortest dash a tap can produce. Holding Space dashes for as long as it is held; this only " +
+        "stops a quick tap from being a single frame of speed.")]
     [SerializeField] private float dashDuration = 0.25f;
     [Header("Jump")]
     [Tooltip("Jump with Left Shift to avoid enemies (invulnerable while airborne).")]
@@ -53,6 +55,13 @@ public class PlayerFish : MonoBehaviour
     [Header("Spawn")]
     [Tooltip("Seconds of invincibility after spawn so you aren't eaten immediately.")]
     [SerializeField] private float spawnInvincibilityDuration = 2.5f;
+    [Tooltip("Seconds per blink while the spawn grace lasts. The fish flickers so the safety is visible - " +
+        "without it players either waste the window or panic through it.")]
+    [SerializeField] private float spawnBlinkPeriod = 0.26f;
+    [Tooltip("Fraction of each blink the fish is visible for. Kept well above half: this is a readability " +
+        "cue, not a disappearing act, and you still have to steer.")]
+    [Range(0.3f, 0.95f)]
+    [SerializeField] private float spawnBlinkVisibleFraction = 0.62f;
 
     [Header("Bounce")]
     [Tooltip("When landing on a larger fish, push this far along the surface (world units) then bounce up.")]
@@ -71,12 +80,30 @@ public class PlayerFish : MonoBehaviour
     private float lastEatTime;
     private bool isDead;
     private float spawnTime;
-    private float dashEndTime;
+    private bool dashHeld;
+    private float dashMinEndTime;
+    private bool _wasAirborne;
     private float jumpStartTime = -999f;
     private Vector3 _bounceStartOnSphere;
     private Vector3 _bounceTargetOnSphere;
     private float _bounceUntilTime = -1f;
     private int _growthProgress;
+    private Renderer[] _visualRenderers;
+    private bool _blinkHidingRenderers;
+
+    /// <summary>The player fish in the level, for anything that needs to compare itself against it.</summary>
+    public static PlayerFish Current { get; private set; }
+
+    /// <summary>The player's current size tier, or -1 when there is no player (menus, between scenes).</summary>
+    public static int CurrentTier =>
+        Current != null && Current.fish != null ? Current.fish.SizeTier : -1;
+
+    /// <summary>Meals eaten towards the next size tier, and how many it takes. Drawn as pips in the HUD.</summary>
+    public int GrowthProgress => _growthProgress;
+    public int FishRequiredToGrow => Mathf.Max(1, fishRequiredToGrow);
+
+    /// <summary>True while the spawn grace period is still running (nothing can eat us).</summary>
+    public bool IsSpawnInvincible => Time.time - spawnTime < spawnInvincibilityDuration;
 
     private void Awake()
     {
@@ -84,15 +111,42 @@ public class PlayerFish : MonoBehaviour
         sphericalMovement = GetComponent<SphericalMovement>();
         globe = FindFirstObjectByType<GlobeArena>();
         spawnTime = Time.time;
+        Current = this;
     }
 
     private void OnEnable()
     {
     }
 
+    private void OnDestroy()
+    {
+        if (Current == this) Current = null;
+    }
+
+    /// <summary>
+    /// The swim loop is driven from Update, so anything that stops Update running - the boss cinematic and
+    /// the level intro both disable this component - has to silence it here or it would run on forever.
+    /// </summary>
+    private void OnDisable()
+    {
+        SoundManager.SetLoop(GameSound.Swimming, false);
+        // The intro and the boss cinematic both switch this component off. If that happens on a dark frame
+        // of the spawn blink the fish would stay invisible, so put it back on the way out.
+        SetVisualRenderersVisible(true);
+    }
+
     private void Update()
     {
         if (isDead) return;
+
+        // The colour menu freezes the game underneath it. Update still runs at timeScale 0, so eating and
+        // dying would otherwise keep resolving while the player is looking at a menu - and the swim loop
+        // would run on, since nothing else silences it once we stop calling UpdateMovementSound.
+        if (PlayerColorMenu.IsOpen || PauseMenu.IsOpen)
+        {
+            SoundManager.SetLoop(GameSound.Swimming, false);
+            return;
+        }
 
         ReadInput();
         Move();
@@ -106,11 +160,48 @@ public class PlayerFish : MonoBehaviour
         float animSpeed = moving ? 1f : idleAnimationSpeed;
         if (IsAirborne())
             animSpeed = airborneAnimationSpeed;
-        else if (Time.time < dashEndTime)
+        else if (IsDashing)
             animSpeed = dashAnimationSpeed;
         fish.SetAnimationSpeed(animSpeed);
+        UpdateMovementSound(moving);
+        UpdateSpawnBlink();
         TryEat();
         CheckDeathFromLargerFish();
+    }
+
+    /// <summary>
+    /// Flicker the fish while the spawn grace lasts, so the window you cannot be eaten in is something you
+    /// can see rather than something you have to know about.
+    /// </summary>
+    private void UpdateSpawnBlink()
+    {
+        if (!IsSpawnInvincible)
+        {
+            SetVisualRenderersVisible(true);
+            return;
+        }
+
+        float period = Mathf.Max(0.05f, spawnBlinkPeriod);
+        bool visible = Mathf.Repeat(Time.time - spawnTime, period) < period * spawnBlinkVisibleFraction;
+        SetVisualRenderersVisible(visible);
+    }
+
+    private void SetVisualRenderersVisible(bool visible)
+    {
+        if (visible && !_blinkHidingRenderers) return;   // nothing to undo
+
+        // The Visual child is swapped in by GlobeSceneBuilder after Awake and again on every scene load,
+        // so the renderers are looked up lazily and dropped whenever the swap invalidates them.
+        if (_visualRenderers == null || _visualRenderers.Length == 0 || _visualRenderers[0] == null)
+        {
+            Transform visual = transform.Find("Visual");
+            if (visual == null) return;
+            _visualRenderers = visual.GetComponentsInChildren<Renderer>(true);
+        }
+
+        foreach (Renderer r in _visualRenderers)
+            if (r != null) r.enabled = visible;
+        _blinkHidingRenderers = !visible;
     }
 
     private void ReadInput()
@@ -130,15 +221,23 @@ public class PlayerFish : MonoBehaviour
         if (moveInput.sqrMagnitude > 1f)
             moveInput.Normalize();
 
-        if (Input.GetKeyDown(KeyCode.Space))
+        bool dashWasHeld = dashHeld;
+        dashHeld = Input.GetKey(KeyCode.Space);
+#if ENABLE_INPUT_SYSTEM
+        if (!dashHeld && Keyboard.current != null)
+            dashHeld = Keyboard.current.spaceKey.isPressed;
+#endif
+        if (dashHeld && !dashWasHeld)
         {
-            dashEndTime = Time.time + dashDuration;
+            // Only on the press: a tap still gets dashDuration of speed, and the sound fires once rather
+            // than every frame the key is down.
+            dashMinEndTime = Time.time + dashDuration;
             SoundManager.Play(GameSound.Dash);
         }
         if ((Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift)) && Time.time >= jumpStartTime + jumpDuration)
         {
             jumpStartTime = Time.time;
-            SoundManager.Play(GameSound.Jump);
+            SoundManager.Play(GameSound.JumpStart);
         }
     }
 
@@ -169,7 +268,7 @@ public class PlayerFish : MonoBehaviour
         if (moveInput.y > 0.01f)
         {
             float baseSpeed = moveSpeed * Mathf.Max(0.5f, fish.CurrentScale) * speedPerScale;
-            float speed = (Time.time < dashEndTime) ? (dashSpeed * Mathf.Max(0.5f, fish.CurrentScale)) : baseSpeed;
+            float speed = IsDashing ? (dashSpeed * Mathf.Max(0.5f, fish.CurrentScale)) : baseSpeed;
             sphericalMovement.MoveInTangentDirection(sphericalMovement.ForwardTangent, speed);
         }
         // moveInput.y <= 0: brake / no forward input — don't move
@@ -217,6 +316,27 @@ public class PlayerFish : MonoBehaviour
         visual.localRotation = baseRot * tiltRot;
     }
 
+    /// <summary>
+    /// Sounds that track a state rather than an event: the swim loop runs while the player is actually
+    /// moving forward, and landing is the frame the jump arc ends.
+    /// </summary>
+    private void UpdateMovementSound(bool moving)
+    {
+        // No swim loop mid-leap - the fish is out of the water.
+        bool airborne = IsAirborne();
+        SoundManager.SetLoop(GameSound.Swimming, moving && !airborne && !isDead);
+
+        if (_wasAirborne && !airborne)
+            SoundManager.Play(GameSound.JumpLand);
+        _wasAirborne = airborne;
+    }
+
+    /// <summary>
+    /// Dashing lasts as long as Space is held. The timer is only a floor, so releasing immediately still
+    /// gives the short burst a tap used to produce.
+    /// </summary>
+    private bool IsDashing => dashHeld || Time.time < dashMinEndTime;
+
     private bool IsAirborne()
     {
         float t = (Time.time - jumpStartTime) / jumpDuration;
@@ -227,16 +347,21 @@ public class PlayerFish : MonoBehaviour
     {
         if (Time.time - lastEatTime < eatCooldown) return;
 
-        Fish[] allFish = FindObjectsByType<Fish>(FindObjectsSortMode.None);
-        foreach (Fish other in allFish)
+        var allFish = ActorRegistry.AllFish;
+        for (int i = 0; i < allFish.Count; i++)
         {
-            if (other == fish) continue;
-            if (other.GetComponent<PlayerFish>() != null) continue;
+            Fish other = allFish[i];
+            if (other == null || other == fish || other.IsPlayer) continue;
             // Every collision must resolve: player eats when same size or larger (player wins ties).
             if (fish.SizeTier < other.SizeTier) continue;
             if (!fish.IsInContactRange(other)) continue;
 
-            other.OnEatenBy(fish);
+            // The boss stays alive here on purpose: BossDeathSequence needs a body to pan to and shake,
+            // so GameManager owns removing it once the cinematic is done.
+            bool isBoss = GameManager.Instance != null && GameManager.Instance.IsBoss(other);
+            if (!isBoss)
+                other.OnEatenBy(fish);
+
             lastEatTime = Time.time;
             if (GameManager.Instance != null)
                 GameManager.Instance.OnPlayerAteFish(other);
@@ -245,14 +370,15 @@ public class PlayerFish : MonoBehaviour
             break;
         }
 
-        Bird[] allBirds = FindObjectsByType<Bird>(FindObjectsSortMode.None);
-        foreach (Bird bird in allBirds)
+        var allBirds = ActorRegistry.AllBirds;
+        for (int i = 0; i < allBirds.Count; i++)
         {
-            if (fish.SizeTier <= bird.SizeTier) continue;
+            Bird bird = allBirds[i];
+            if (bird == null || fish.SizeTier <= bird.SizeTier) continue;
             if (!bird.IsInContactRange(sphericalMovement.WorldPosition, fish.ContactRadius)) continue;
 
             bird.OnEatenBy(fish);
-            SoundManager.Play(GameSound.EatBird);
+            SoundManager.PlayEat(GameSound.EatBird);
             lastEatTime = Time.time;
             if (GameManager.Instance != null)
                 GameManager.Instance.OnPlayerAteBird(bird);
@@ -277,11 +403,11 @@ public class PlayerFish : MonoBehaviour
     {
         if (Time.time - spawnTime < spawnInvincibilityDuration) return;
 
-        Fish[] allFish = FindObjectsByType<Fish>(FindObjectsSortMode.None);
-        foreach (Fish other in allFish)
+        var allFish = ActorRegistry.AllFish;
+        for (int i = 0; i < allFish.Count; i++)
         {
-            if (other == fish) continue;
-            if (other.GetComponent<PlayerFish>() != null) continue;
+            Fish other = allFish[i];
+            if (other == null || other == fish || other.IsPlayer) continue;
             if (!fish.WouldBeEatenBy(other)) continue;
             if (!other.IsInContactRange(fish)) continue;
 
@@ -299,10 +425,11 @@ public class PlayerFish : MonoBehaviour
 
         // Check larger birds (always, including when airborne — colliding with a bigger bird kills you).
         Vector3 myWorldPos = sphericalMovement.WorldPosition;
-        Bird[] allBirds = FindObjectsByType<Bird>(FindObjectsSortMode.None);
-        foreach (Bird bird in allBirds)
+        var allBirds = ActorRegistry.AllBirds;
+        for (int i = 0; i < allBirds.Count; i++)
         {
-            if (bird.SizeTier <= fish.SizeTier) continue;
+            Bird bird = allBirds[i];
+            if (bird == null || bird.SizeTier <= fish.SizeTier) continue;
             if (!bird.IsInContactRange(myWorldPos, fish.ContactRadius)) continue;
 
             Die();
@@ -342,11 +469,25 @@ public class PlayerFish : MonoBehaviour
     {
         if (isDead) return;
         isDead = true;
+        // Update early-returns once dead, so the loop has to be stopped explicitly rather than left to
+        // UpdateMovementSound.
+        SoundManager.SetLoop(GameSound.Swimming, false);
         SoundManager.Play(GameSound.Death);
         if (GameManager.Instance != null)
             GameManager.Instance.OnPlayerDied();
         else
             Destroy(gameObject);
+    }
+
+    /// <summary>
+    /// Restart the spawn invulnerability window. The level-start intro holds the player for as long as
+    /// they like before diving in, by which point a grace period counted from Awake has long expired -
+    /// so it is restarted at the moment control is handed over.
+    /// </summary>
+    public void ResetSpawnInvincibility()
+    {
+        spawnTime = Time.time;
+        _visualRenderers = null;   // the Visual may have been swapped since we last looked
     }
 
     public void SetMoveSpeed(float speed)

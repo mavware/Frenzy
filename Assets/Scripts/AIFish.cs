@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -64,8 +65,7 @@ public class AIFish : MonoBehaviour
             return;
         }
 
-        Fish fleeFrom = FindNearestLargerFish();
-        Fish chase = FindNearestSmallerFish();
+        ScanNeighbours(out Fish fleeFrom, out Fish chase);
 
         if (fleeFrom != null)
         {
@@ -100,45 +100,41 @@ public class AIFish : MonoBehaviour
         MoveForward(wanderSpeed);
     }
 
-    private Fish FindNearestLargerFish()
+    /// <summary>
+    /// Nearest threat and nearest meal within <see cref="detectionRadius"/>, in one pass over the registry.
+    /// This runs every frame on every tier-3+ fish, so it walks the level once rather than twice and never
+    /// allocates - it used to be two FindObjectsByType scans per fish per frame.
+    /// </summary>
+    private void ScanNeighbours(out Fish fleeFrom, out Fish chase)
     {
-        Fish[] all = FindObjectsByType<Fish>(FindObjectsSortMode.None);
-        Fish nearest = null;
-        float nearestSqr = detectionRadius * detectionRadius;
+        fleeFrom = null;
+        chase = null;
+        float nearestLargerSqr = detectionRadius * detectionRadius;
+        float nearestSmallerSqr = nearestLargerSqr;
 
-        foreach (Fish other in all)
+        IReadOnlyList<Fish> all = ActorRegistry.AllFish;
+        for (int i = 0; i < all.Count; i++)
         {
-            if (other == fish) continue;
-            if (!fish.WouldBeEatenBy(other)) continue;
+            Fish other = all[i];
+            if (other == null || other == fish) continue;
+
+            bool larger = fish.WouldBeEatenBy(other);
+            // Skip the player as prey (optional: could chase if smaller) - but never as a threat.
+            bool smaller = fish.CanEat(other) && !other.IsPlayer;
+            if (!larger && !smaller) continue;
+
             float sqr = fish.SqrDistanceTo(other);
-            if (sqr < nearestSqr)
+            if (larger && sqr < nearestLargerSqr)
             {
-                nearestSqr = sqr;
-                nearest = other;
+                nearestLargerSqr = sqr;
+                fleeFrom = other;
+            }
+            else if (smaller && sqr < nearestSmallerSqr)
+            {
+                nearestSmallerSqr = sqr;
+                chase = other;
             }
         }
-        return nearest;
-    }
-
-    private Fish FindNearestSmallerFish()
-    {
-        Fish[] all = FindObjectsByType<Fish>(FindObjectsSortMode.None);
-        Fish nearest = null;
-        float nearestSqr = detectionRadius * detectionRadius;
-
-        foreach (Fish other in all)
-        {
-            if (other == fish) continue;
-            if (other.GetComponent<PlayerFish>() != null) continue; // Skip player (optional: could chase if smaller)
-            if (!fish.CanEat(other)) continue;
-            float sqr = fish.SqrDistanceTo(other);
-            if (sqr < nearestSqr)
-            {
-                nearestSqr = sqr;
-                nearest = other;
-            }
-        }
-        return nearest;
     }
 
     private void FleeFrom(Fish larger)

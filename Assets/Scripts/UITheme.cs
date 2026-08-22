@@ -31,6 +31,7 @@ public static class UITheme
     private static Sprite _roundedSprite;
     private static Sprite _circleSprite;
     private static Sprite _vignetteSprite;
+    private static Sprite _triangleSprite;
 
     /// <summary>Rounded rectangle, sliced so it can stretch to any size without distorting the corners.</summary>
     public static Sprite RoundedRect => _roundedSprite != null ? _roundedSprite : (_roundedSprite = BuildRoundedRect(64, 18));
@@ -40,6 +41,9 @@ public static class UITheme
 
     /// <summary>Radial darkening used behind a panel so the card reads against a busy scene.</summary>
     public static Sprite Vignette => _vignetteSprite != null ? _vignetteSprite : (_vignetteSprite = BuildVignette(128));
+
+    /// <summary>Equilateral triangle pointing up (+Y), used for the off-screen boss arrow.</summary>
+    public static Sprite Triangle => _triangleSprite != null ? _triangleSprite : (_triangleSprite = BuildTriangle(64));
 
     private static Sprite BuildRoundedRect(int size, int radius)
     {
@@ -74,6 +78,23 @@ public static class UITheme
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
     }
 
+    private static Sprite BuildTriangle(int size)
+    {
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            // Apex at the top centre, base along the bottom edge: inside when the horizontal distance from
+            // the centre line is under half the width available at this height. One pixel of feathering.
+            float v = (y + 0.5f) / size;                    // 0 at the base, 1 at the apex
+            float halfWidth = (1f - v) * size * 0.5f;
+            float dx = Mathf.Abs(x + 0.5f - size * 0.5f);
+            tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(halfWidth - dx)));
+        }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
     private static Sprite BuildVignette(int size)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
@@ -88,6 +109,18 @@ public static class UITheme
         }
         tex.Apply();
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
+    /// <summary>
+    /// The canvas that belongs to the level, if one exists yet. Skips the overlay canvases the pause menu
+    /// and the colour picker keep alive across scene loads - see PersistentOverlayCanvas.
+    /// </summary>
+    public static Canvas FindSceneCanvas()
+    {
+        foreach (Canvas canvas in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            if (canvas != null && canvas.GetComponent<PersistentOverlayCanvas>() == null)
+                return canvas;
+        return null;
     }
 
     public static RectTransform Stretch(GameObject go, Vector2 anchorMin, Vector2 anchorMax)
@@ -172,6 +205,73 @@ public static class UITheme
 
         btn.onClick.AddListener(() => onClick());
         return btn;
+    }
+
+    /// <summary>One line of the controls legend: the key, and what it does.</summary>
+    public readonly struct Control
+    {
+        public readonly string Key;
+        public readonly string Action;
+        public Control(string key, string action) { Key = key; Action = action; }
+    }
+
+    /// <summary>
+    /// The whole control scheme, in one place. Lived only in the README before, which is no use to anyone
+    /// actually playing.
+    /// </summary>
+    public static readonly Control[] Controls =
+    {
+        new Control("W", "Swim forward"),
+        new Control("A / D", "Turn"),
+        new Control("Space", "Dash"),
+        new Control("Shift", "Jump"),
+        new Control("Enter", "Fish colour"),
+        new Control("M", "Mute sound"),
+        new Control("Esc", "Pause"),
+    };
+
+    /// <summary>
+    /// A plate listing every control, laid out in two columns. Sized and positioned by the caller, so the
+    /// level-start screen can hang it under the banner and the pause menu can tuck it under the buttons.
+    /// </summary>
+    public static GameObject CreateControlsLegend(Transform parent, Vector2 size, Vector2 anchoredPosition,
+        int keyFontSize = 28, int actionFontSize = 26)
+    {
+        var root = new GameObject("ControlsLegend");
+        root.transform.SetParent(parent, false);
+        var rt = root.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = anchoredPosition;
+
+        CreateImage(root.transform, "Plate", RoundedRect,
+            new Color(DeepWater.r, DeepWater.g, DeepWater.b, 0.82f), Vector2.zero, Vector2.one);
+        CreateText(root.transform, "Title", "C O N T R O L S", 26, new Color(Foam.r, Foam.g, Foam.b, 0.75f),
+            new Vector2(0.04f, 0.78f), new Vector2(0.96f, 0.97f), FontStyle.Bold);
+
+        // Two columns, filled down then across, so the rows read in order on each side.
+        int rows = Mathf.CeilToInt(Controls.Length / 2f);
+        const float top = 0.74f, bottom = 0.06f;
+        float rowHeight = (top - bottom) / rows;
+
+        for (int i = 0; i < Controls.Length; i++)
+        {
+            int column = i / rows;
+            int row = i % rows;
+            float colMin = column == 0 ? 0.04f : 0.52f;
+            float colWidth = 0.44f;
+            float yMax = top - row * rowHeight;
+            float yMin = yMax - rowHeight;
+
+            CreateText(root.transform, "Key" + i, Controls[i].Key, keyFontSize, VictoryAccent,
+                new Vector2(colMin, yMin), new Vector2(colMin + colWidth * 0.40f, yMax), FontStyle.Bold)
+                .alignment = TextAnchor.MiddleRight;
+            CreateText(root.transform, "Action" + i, Controls[i].Action, actionFontSize, Foam,
+                new Vector2(colMin + colWidth * 0.46f, yMin), new Vector2(colMin + colWidth, yMax))
+                .alignment = TextAnchor.MiddleLeft;
+        }
+
+        return root;
     }
 
     /// <summary>
