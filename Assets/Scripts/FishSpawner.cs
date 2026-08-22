@@ -105,6 +105,9 @@ public class FishSpawner : MonoBehaviour
         if (sm != null)
         {
             sm.SetPositionOnSphere((pos - globe.GetCenter()).normalized);
+            // Without this every fish inherits the prefab's identity rotation and they all set off along
+            // the same world axis, which funnels the whole population into two points. See SetRandomHeading.
+            sm.SetRandomHeading();
         }
 
         ApplyVisual(go, tier);

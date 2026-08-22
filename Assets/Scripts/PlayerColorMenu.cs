@@ -107,9 +107,9 @@ public class PlayerColorMenu : MonoBehaviour
         // rebuild brings fresh materials - so watch for the swap rather than applying once at startup.
         RefreshTargets();
 
-        // Escape belongs to whichever overlay is up: while the pause menu owns the screen it gets both
-        // keys, so Enter cannot open the colour picker behind it.
-        if (PauseMenu.IsOpen) return;
+        // Enter and Escape belong to whichever screen is up: the pause menu owns both while it is open,
+        // and on the level-start screen Enter means "dive in" rather than "pick a colour".
+        if (PauseMenu.IsOpen || LevelStartIntro.IsRunning) return;
 
         if (EnterPressed()) Toggle();
         else if (_open && CancelPressed()) Close();

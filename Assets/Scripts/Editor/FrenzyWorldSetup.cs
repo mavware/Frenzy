@@ -92,26 +92,54 @@ public static class FrenzyWorldSetup
     [MenuItem("Tools/Frenzy World/Apply Stylized Skybox")]
     public static void ApplyStylizedSkybox()
     {
+        // From the menu this is an explicit "make the asset match the code" action, so it overwrites.
+        Material mat = GetOrCreateSkyboxMaterial(WorldThemes.Authored, overwrite: true);
+        if (mat == null) return;
+
+        RenderSettings.skybox = mat;
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        Debug.Log("Stylized cosmic skybox applied. Tweak in Lighting window or Assets/Materials/StylizedSkybox.mat");
+    }
+
+    /// <summary>
+    /// The saved skybox asset, dressed in <paramref name="theme"/>. The author-time path needs a real
+    /// asset rather than the runtime material, because a scene cannot reference one created at runtime.
+    /// </summary>
+    /// <param name="overwrite">
+    /// True to rewrite an existing asset's values. Setup Scene passes false, following the builder's own
+    /// rule that values a designer may have tuned are written only when the asset is created - this
+    /// material has already drifted from the code once.
+    /// </param>
+    public static Material GetOrCreateSkyboxMaterial(WorldTheme theme, bool overwrite)
+    {
         Shader shader = Shader.Find(GlobeSkybox.ShaderName);
         if (shader == null)
         {
             Debug.LogWarning("Skybox/Stylized Cosmic shader not found. Ensure Assets/Shaders/StylizedSkybox.shader exists.");
-            return;
+            return null;
         }
-        string matPath = "Assets/Materials/StylizedSkybox.mat";
+
+        const string matPath = "Assets/Materials/StylizedSkybox.mat";
         if (!AssetDatabase.IsValidFolder("Assets/Materials"))
             AssetDatabase.CreateFolder("Assets", "Materials");
+
         Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
         if (mat == null)
         {
             mat = new Material(shader);
-            GlobeSkybox.Configure(mat);
+            GlobeSkybox.Configure(mat, theme);
             AssetDatabase.CreateAsset(mat, matPath);
             AssetDatabase.SaveAssets();
+            return mat;
         }
-        RenderSettings.skybox = mat;
-        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
-        Debug.Log("Stylized cosmic skybox applied. Tweak in Lighting window or Assets/Materials/StylizedSkybox.mat");
+
+        if (overwrite)
+        {
+            GlobeSkybox.Configure(mat, theme);
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssets();
+        }
+        return mat;
     }
 
     [MenuItem("Tools/Frenzy World/Setup AI Fish Tier Config")]
@@ -220,6 +248,9 @@ public static class FrenzyWorldSetup
         GlobeSceneBuilder.Build(new EditorGlobeSceneAssets(), new GlobeSceneBuilder.Options
         {
             playerVisualRotation = manager.PlayerVisualRotation,
+            // The saved scene is dressed in level 1's world. Every other world exists only in play mode,
+            // because this path assigns shared material assets it must not tint.
+            theme = WorldThemes.Authored,
         });
 
         EditorSceneManager.MarkSceneDirty(scene);

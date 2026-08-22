@@ -74,9 +74,13 @@ public class GlobeLandmarks : MonoBehaviour
             var renderer = mark.GetComponent<Renderer>();
             if (renderer != null)
             {
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                mat.color = colors[i];
-                renderer.material = mat;
+                // Shader.Find comes back null in a player build for any shader nothing else references,
+                // and Material(null) throws - so tint the primitive's own material in that case.
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit != null)
+                    renderer.material = new Material(lit) { color = colors[i] };
+                else if (renderer.material != null)
+                    renderer.material.color = colors[i];
             }
             Object.Destroy(mark.GetComponent<Collider>());
         }

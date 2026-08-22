@@ -22,13 +22,22 @@ public interface IGlobeSceneAssets
     void DestroyObject(Object obj);
 
     /// <summary>
-    /// Put water on the globe surface. <paramref name="isNew"/> is true when the renderer was created by
-    /// this build, so an existing authored material is never overwritten by a fallback.
+    /// Put water on the globe surface, wearing <paramref name="theme"/>. <paramref name="isNew"/> is true
+    /// when the renderer was created by this build, so an existing authored material is never overwritten
+    /// by a fallback.
     /// </summary>
-    void ApplyWaterMaterial(Renderer renderer, bool isNew);
+    void ApplyWaterMaterial(Renderer renderer, bool isNew, WorldTheme theme);
 
-    /// <summary>Put the seafloor material on the ocean floor sphere. Only called on a freshly created one.</summary>
-    void ApplyFloorMaterial(Renderer renderer);
+    /// <summary>Put the seafloor material on the ocean floor sphere. Called on every build, not just a new one.</summary>
+    void ApplyFloorMaterial(Renderer renderer, WorldTheme theme);
+
+    /// <summary>
+    /// Put this level's sky in RenderSettings, with the ambient that follows from it. The two callers
+    /// differ sharply: runtime tints a Material it owns for the whole session, because writing to the
+    /// scene's skybox asset in play mode would dirty it permanently; the editor tints the saved asset,
+    /// because a runtime material cannot be referenced from a saved scene.
+    /// </summary>
+    void ApplySkybox(WorldTheme theme);
 
     /// <summary>Swap a globe sphere onto the even-UV mesh.</summary>
     void ApplyGlobeMesh(GameObject target);
@@ -74,6 +83,9 @@ public static class GlobeSceneBuilder
 
         /// <summary>Radius for a globe this build creates. An existing globe keeps its own radius.</summary>
         public float globeRadius = GlobeArena.DefaultRadius;
+
+        /// <summary>The world this level wears. Never null in practice; the environment step skips if it is.</summary>
+        public WorldTheme theme = WorldThemes.Authored;
     }
 
     /// <summary>Build (or complete) the level in the active scene. Safe to run repeatedly.</summary>
@@ -82,11 +94,14 @@ public static class GlobeSceneBuilder
         if (assets == null) return;
         options ??= new Options();
 
+        WorldThemes.SetCurrent(options.theme);
+
         EnsureGameManager();
         GlobeArena arena = BuildGlobe(assets, options);
         Transform player = BuildPlayer(assets, options, arena);
         BuildSpawners(assets, arena);
         BuildCamera(arena, player);
+        BuildEnvironment(assets, options);
     }
 
     /// <summary>
@@ -116,17 +131,16 @@ public static class GlobeSceneBuilder
         // Ocean floor: a slightly smaller sphere inside the water surface, so the seabed shows through.
         Transform floor = globe.Find(FloorVisualName);
         if (floor == null)
-        {
-            GameObject created = CreateGlobeSphere(assets, FloorVisualName, globe);
-            assets.ApplyFloorMaterial(created.GetComponent<Renderer>());
-            floor = created.transform;
-        }
+            floor = CreateGlobeSphere(assets, FloorVisualName, globe).transform;
+        // Deliberately outside the create branch, unlike the rule above: the seabed colour is now a
+        // derived value like camera height, not something a designer tunes and keeps.
+        assets.ApplyFloorMaterial(floor.GetComponent<Renderer>(), options.theme);
 
         Transform water = globe.Find(WaterVisualName);
         bool waterIsNew = water == null;
         if (waterIsNew)
             water = CreateGlobeSphere(assets, WaterVisualName, globe).transform;
-        assets.ApplyWaterMaterial(water.GetComponent<Renderer>(), waterIsNew);
+        assets.ApplyWaterMaterial(water.GetComponent<Renderer>(), waterIsNew, options.theme);
 
         // Both spheres get the even-UV globe mesh. The water samples its UVs from the mesh, and Unity's
         // primitive Sphere pinches those to a point at each pole.
@@ -135,6 +149,34 @@ public static class GlobeSceneBuilder
 
         arena.UpdateVisualScale();
         return arena;
+    }
+
+    /// <summary>
+    /// The level's sky and sun. Like BuildCamera this finds rather than creates the light: it is authored
+    /// in the scene, and a scene with none should stay that way rather than growing one on load.
+    /// </summary>
+    private static void BuildEnvironment(IGlobeSceneAssets assets, Options options)
+    {
+        if (options.theme == null) return;
+
+        assets.ApplySkybox(options.theme);
+
+        Light sun = FindSun();
+        if (sun == null) return;
+        sun.color = options.theme.lightColor;
+        sun.intensity = options.theme.lightIntensity;
+    }
+
+    /// <summary>
+    /// The scene's directional light. RenderSettings.sun is unassigned in FrenzyWorld.unity, so it is
+    /// only a hint - fall back to scanning.
+    /// </summary>
+    private static Light FindSun()
+    {
+        if (RenderSettings.sun != null) return RenderSettings.sun;
+        foreach (Light light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (light != null && light.type == LightType.Directional) return light;
+        return null;
     }
 
     private static GameObject CreateGlobeSphere(IGlobeSceneAssets assets, string name, Transform parent)

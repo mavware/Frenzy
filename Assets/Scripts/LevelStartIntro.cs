@@ -24,6 +24,27 @@ public class LevelStartIntro : MonoBehaviour
     private Camera _camera;
     private GameObject _uiRoot;
     private System.Action _onStarted;
+    private bool _acceptingInput;
+
+    private static LevelStartIntro _current;
+
+    /// <summary>
+    /// True from the moment the opening shot begins until control is handed to the player. The colour
+    /// picker reads this so Enter cannot open it here: on this screen Enter means "dive in".
+    /// </summary>
+    public static bool IsRunning => _current != null;
+
+    /// <summary>Same guard the other statics in this project use - see PlayerColorMenu.ResetStatics.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        _current = null;
+    }
+
+    private void OnDestroy()
+    {
+        if (_current == this) _current = null;
+    }
 
     /// <summary>
     /// Frame the globe and wait for the player. <paramref name="onStarted"/> fires once the camera has
@@ -32,6 +53,7 @@ public class LevelStartIntro : MonoBehaviour
     public void Begin(int level, System.Action onStarted)
     {
         _onStarted = onStarted;
+        _current = this;
         _camera = Camera.main;
         var arena = FindFirstObjectByType<GlobeArena>();
         _player = FindFirstObjectByType<PlayerFish>();
@@ -104,8 +126,9 @@ public class LevelStartIntro : MonoBehaviour
         banner.transform.SetParent(_uiRoot.transform, false);
         var brt = banner.AddComponent<RectTransform>();
         brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
-        brt.sizeDelta = new Vector2(820f, 300f);
-        brt.anchoredPosition = new Vector2(0f, 220f);
+        // A little taller than it was: the plate now carries four rows, not three.
+        brt.sizeDelta = new Vector2(820f, 320f);
+        brt.anchoredPosition = new Vector2(0f, 230f);
 
         UITheme.CreateImage(banner.transform, "Plate", UITheme.RoundedRect,
             new Color(UITheme.DeepWater.r, UITheme.DeepWater.g, UITheme.DeepWater.b, 0.86f),
@@ -114,23 +137,40 @@ public class LevelStartIntro : MonoBehaviour
             new Vector2(0.10f, 0.735f), new Vector2(0.90f, 0.750f));
         UITheme.CreateImage(banner.transform, "RuleBottom", null, UITheme.VictoryAccent,
             new Vector2(0.10f, 0.115f), new Vector2(0.90f, 0.130f));
-        UITheme.CreateText(banner.transform, "Kicker", "L E V E L", 40, UITheme.Foam,
-            new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.98f), FontStyle.Bold);
+        UITheme.CreateText(banner.transform, "Kicker", "L E V E L", 34, UITheme.Foam,
+            new Vector2(0.05f, 0.79f), new Vector2(0.95f, 0.97f), FontStyle.Bold);
 
-        // The boss you have to eat to clear the level, named. Without one the number keeps the whole
-        // plate to itself, so a level with no boss entry does not open on an empty gap.
+        // The world you are diving into and the boss you have to eat to leave it. Either can be absent -
+        // levels past the last boss entry have no name for theirs - so the number takes back whatever
+        // room is going rather than leaving the plate with a gap in it.
+        string worldName = WorldThemes.ForLevel(level)?.name ?? "";
         string bossName = FishTierConfig.BossNameForLevel(level);
-        if (string.IsNullOrEmpty(bossName))
+        bool hasWorld = !string.IsNullOrEmpty(worldName);
+        bool hasBoss = !string.IsNullOrEmpty(bossName);
+
+        float numberTop = 0.77f;
+        float numberBottom = hasWorld || hasBoss ? 0.42f : 0.12f;
+        int numberSize = hasWorld || hasBoss ? 106 : 150;
+        UITheme.CreateText(banner.transform, "Number", level.ToString(), numberSize, UITheme.VictoryAccent,
+            new Vector2(0.05f, numberBottom), new Vector2(0.95f, numberTop), FontStyle.Bold);
+
+        if (hasWorld && hasBoss)
         {
-            UITheme.CreateText(banner.transform, "Number", level.ToString(), 150, UITheme.VictoryAccent,
-                new Vector2(0.05f, 0.16f), new Vector2(0.95f, 0.74f), FontStyle.Bold);
+            UITheme.CreateText(banner.transform, "WorldName", worldName, 40, UITheme.Foam,
+                new Vector2(0.05f, 0.24f), new Vector2(0.95f, 0.42f), FontStyle.Bold);
+            UITheme.CreateText(banner.transform, "BossName", bossName, 44,
+                new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.75f),
+                new Vector2(0.05f, 0.05f), new Vector2(0.95f, 0.24f));
         }
-        else
+        else if (hasWorld)
         {
-            UITheme.CreateText(banner.transform, "Number", level.ToString(), 112, UITheme.VictoryAccent,
-                new Vector2(0.05f, 0.38f), new Vector2(0.95f, 0.74f), FontStyle.Bold);
-            UITheme.CreateText(banner.transform, "BossName", bossName, 54, UITheme.Foam,
-                new Vector2(0.05f, 0.15f), new Vector2(0.95f, 0.38f), FontStyle.Bold);
+            UITheme.CreateText(banner.transform, "WorldName", worldName, 48, UITheme.Foam,
+                new Vector2(0.05f, 0.12f), new Vector2(0.95f, 0.42f), FontStyle.Bold);
+        }
+        else if (hasBoss)
+        {
+            UITheme.CreateText(banner.transform, "BossName", bossName, 48, UITheme.Foam,
+                new Vector2(0.05f, 0.12f), new Vector2(0.95f, 0.42f), FontStyle.Bold);
         }
 
         // This screen already waits as long as you like, with nothing but empty water under the banner -
@@ -139,10 +179,31 @@ public class LevelStartIntro : MonoBehaviour
 
         UITheme.CreateButton(_uiRoot.transform, "Dive In", UITheme.VictoryAccent,
             new Vector2(0.40f, 0.13f), new Vector2(0.60f, 0.22f), OnDiveIn);
+        UITheme.CreateText(_uiRoot.transform, "DiveInHint", "Space or Enter", 22,
+            new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.7f),
+            new Vector2(0.30f, 0.085f), new Vector2(0.70f, 0.125f));
+
+        _acceptingInput = true;
+    }
+
+    /// <summary>
+    /// Space or Enter is the same as clicking Dive In. Reaching for the mouse to start a game you are
+    /// about to play entirely on the keyboard is a small thing that grates every single level.
+    /// </summary>
+    private void Update()
+    {
+        if (!_acceptingInput) return;
+        // An overlay on top of us owns the keyboard while it is up.
+        if (PauseMenu.IsOpen || PlayerColorMenu.IsOpen) return;
+        if (SubmitKey.PressedThisFrame()) OnDiveIn();
     }
 
     private void OnDiveIn()
     {
+        // Stop listening before the UI goes, so a held key or a second event this frame cannot start the
+        // zoom twice. IsRunning deliberately stays true until this object is destroyed, so the colour
+        // picker keeps its hands off the keyboard for the whole fly-down whatever order Updates run in.
+        _acceptingInput = false;
         if (_uiRoot != null) Destroy(_uiRoot);
         StartCoroutine(ZoomIn());
     }

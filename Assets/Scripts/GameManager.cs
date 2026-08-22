@@ -48,6 +48,8 @@ public class GameManager : MonoBehaviour
     /// authored scene and the runtime build orient the player the same way.</summary>
     public Vector3 PlayerVisualRotation => playerVisualRotation;
     public int CurrentLevel => _currentLevel;
+    /// <summary>The world this level wears - its water, sky, seabed, sun and threat tints.</summary>
+    public WorldTheme CurrentTheme => WorldThemes.ForLevel(_currentLevel);
     public int BossTier => Mathf.Min(bossTierBase + _currentLevel, maxSizeTier);
     public int Score => score;
     public bool IsGameOver => gameEnded;
@@ -90,7 +92,11 @@ public class GameManager : MonoBehaviour
         // authored one.
         GlobeSceneBuilder.Build(
             new RuntimeGlobeSceneAssets(waterMaterial, aiFishPrefabForSetup, aiBirdPrefabForSetup),
-            new GlobeSceneBuilder.Options { playerVisualRotation = playerVisualRotation });
+            new GlobeSceneBuilder.Options
+            {
+                playerVisualRotation = playerVisualRotation,
+                theme = CurrentTheme,
+            });
 
         var gameUIComponent = GetComponent<GameUI>();
         if (showLevelStartIntro)
@@ -104,20 +110,6 @@ public class GameManager : MonoBehaviour
         {
             gameUIComponent.ShowLevelFade();
         }
-
-        ApplyStylizedSkybox();
-    }
-
-    /// <summary>Assign the stylized cosmic skybox (purple/blue/pink gradient + colored stars) so it wraps the scene.</summary>
-    private void ApplyStylizedSkybox()
-    {
-        Shader skyShader = Shader.Find(GlobeSkybox.ShaderName);
-        if (skyShader == null) return;
-        if (RenderSettings.skybox != null && RenderSettings.skybox.shader != null && RenderSettings.skybox.shader.name == GlobeSkybox.ShaderName)
-            return;
-        var mat = new Material(skyShader);
-        GlobeSkybox.Configure(mat);
-        RenderSettings.skybox = mat;
     }
 
     private void HidePanels()

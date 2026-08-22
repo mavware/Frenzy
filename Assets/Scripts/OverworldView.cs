@@ -166,11 +166,48 @@ public class OverworldView : MonoBehaviour
         }
     }
 
+    /// <summary>Resolved once - this is called for every marker and every dot of every path.</summary>
+    private static Shader _unlitShader;
+    private static bool _unlitShaderResolved;
+
+    private static Shader UnlitShader
+    {
+        get
+        {
+            if (_unlitShaderResolved) return _unlitShader;
+            _unlitShaderResolved = true;
+            // Written out rather than with ??, which cannot be trusted against UnityEngine.Object's
+            // overloaded null.
+            _unlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (_unlitShader == null) _unlitShader = Shader.Find("Unlit/Color");
+            if (_unlitShader == null)
+                Debug.LogWarning("OverworldView: no unlit shader available; markers will keep their " +
+                    "default material. Add one to Graphics > Always Included Shaders.");
+            return _unlitShader;
+        }
+    }
+
     /// <summary>Markers should read clearly against the water regardless of where the light is.</summary>
     private static void SetUnlitColor(Renderer renderer, Color color)
     {
         if (renderer == null) return;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+
+        Shader shader = UnlitShader;
+        if (shader == null)
+        {
+            // A shader that is missing from a player build must not take the overworld down with it. This
+            // used to construct a Material from null, which threw straight out of the coroutine drawing the
+            // level chain - so in a build, eating the boss looked like nothing happening at all. Tint the
+            // primitive's own material instead and carry on.
+            Material existing = renderer.material;
+            if (existing != null)
+            {
+                if (existing.HasProperty("_BaseColor")) existing.SetColor("_BaseColor", color);
+                if (existing.HasProperty("_Color")) existing.SetColor("_Color", color);
+            }
+            return;
+        }
+
         var mat = new Material(shader);
         if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
         if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
@@ -278,17 +315,25 @@ public class OverworldView : MonoBehaviour
         if (_uiRoot == null) { _onContinue?.Invoke(); return; }
 
         Button btn = null;
+        // Named so the key and the click run exactly the same thing - btn is captured, not copied, so it
+        // is assigned by the time this can ever be invoked.
+        Action dive = () =>
+        {
+            if (btn != null) btn.interactable = false;
+            // Pass the camera framing to the next level so it opens on this exact shot and simply
+            // flies down, instead of cutting to a fresh view and asking the player to start again.
+            Camera cam = Camera.main;
+            if (cam != null && _arena != null)
+                LevelTransition.CaptureCamera(cam.transform.position, _arena.GetCenter());
+            _onContinue?.Invoke();
+        };
+
         btn = UITheme.CreateButton(_uiRoot.transform, "Dive In", UITheme.VictoryAccent,
-            new Vector2(0.40f, 0.07f), new Vector2(0.60f, 0.16f), () =>
-            {
-                if (btn != null) btn.interactable = false;
-                // Pass the camera framing to the next level so it opens on this exact shot and simply
-                // flies down, instead of cutting to a fresh view and asking the player to start again.
-                Camera cam = Camera.main;
-                if (cam != null && _arena != null)
-                    LevelTransition.CaptureCamera(cam.transform.position, _arena.GetCenter());
-                _onContinue?.Invoke();
-            });
+            new Vector2(0.40f, 0.07f), new Vector2(0.60f, 0.16f), dive);
+        SubmitKey.Attach(btn, dive);
+        UITheme.CreateText(_uiRoot.transform, "KeyHint", "Space or Enter", 22,
+            new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.7f),
+            new Vector2(0.30f, 0.028f), new Vector2(0.70f, 0.066f));
     }
 
     private void OnDestroy()

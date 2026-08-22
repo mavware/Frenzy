@@ -19,20 +19,40 @@ public class BossArrow : MonoBehaviour
     [SerializeField] private float pulseAmount = 0.12f;
     [SerializeField] private float pulseSpeed = 1.6f;
 
+    [Header("Proximity fade")]
+    [Tooltip("How far the boss can be before the arrow stops showing at all, as a fraction of the way " +
+        "around the globe (1 = the far side). Beyond this you are on your own - the arrow is for closing " +
+        "the last stretch, not for walking you to the boss from anywhere on the planet.")]
+    [Range(0f, 1f)]
+    [SerializeField] private float fadeOutDistance = 0.55f;
+    [Tooltip("Distance, in the same units, at or inside which the arrow is fully opaque.")]
+    [Range(0f, 1f)]
+    [SerializeField] private float fullStrengthDistance = 0.25f;
+    [Tooltip("Alpha per second. Low enough that the arrow eases in rather than snapping on when the boss " +
+        "drifts across the threshold.")]
+    [SerializeField] private float fadeSpeed = 2.5f;
+
     private RectTransform _canvasRect;
     private RectTransform _rect;
     private Image _image;
     private Camera _camera;
     private GlobeArena _arena;
     private Fish _boss;
+    private Shadow _shadow;
+    private Color _baseColor;
+    private Color _baseShadowColor;
+    private float _alpha;
 
-    /// <summary>Create the arrow under <paramref name="canvas"/>. It finds the boss itself, once one exists.</summary>
-    public static BossArrow Attach(Canvas canvas)
+    /// <summary>
+    /// Create the arrow under <paramref name="parent"/>, positioning itself against <paramref name="canvas"/>.
+    /// It finds the boss itself, once one exists.
+    /// </summary>
+    public static BossArrow Attach(Canvas canvas, Transform parent)
     {
-        if (canvas == null) return null;
+        if (canvas == null || parent == null) return null;
 
         var go = new GameObject("BossArrow");
-        go.transform.SetParent(canvas.transform, false);
+        go.transform.SetParent(parent, false);
         var arrow = go.AddComponent<BossArrow>();
         arrow.Build(canvas);
         return arrow;
@@ -52,21 +72,46 @@ public class BossArrow : MonoBehaviour
         _image.color = UITheme.VictoryAccent;   // the same gold as the boss marker and the level banner
         _image.raycastTarget = false;
 
-        var shadow = gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0.05f, 0.1f, 0.7f);
-        shadow.effectDistance = new Vector2(0f, -4f);
+        _shadow = gameObject.AddComponent<Shadow>();
+        _shadow.effectColor = new Color(0f, 0.05f, 0.1f, 0.7f);
+        _shadow.effectDistance = new Vector2(0f, -4f);
 
+        // Kept so the fade scales the authored alpha instead of overwriting it - the shadow is already
+        // semi-transparent and would otherwise go solid the moment the arrow appeared.
+        _baseColor = _image.color;
+        _baseShadowColor = _shadow.effectColor;
+
+        _alpha = 0f;
         _image.enabled = false;
     }
 
     private void LateUpdate()
     {
-        if (!ShouldShow(out Vector3 bossPosition))
-        {
-            _image.enabled = false;
-            return;
-        }
+        // Everything is a fade now, including going away: the arrow eases out when you can see the boss
+        // or when it drops out of range, rather than blinking off mid-glance.
+        float target = ShouldShow(out Vector3 bossPosition) ? UpdatePose(bossPosition) : 0f;
+        _alpha = Mathf.MoveTowards(_alpha, target, fadeSpeed * Time.deltaTime);
+        ApplyAlpha();
+    }
 
+    private void ApplyAlpha()
+    {
+        bool visible = _alpha > 0.01f;
+        _image.enabled = visible;
+        if (!visible) return;
+
+        _image.color = new Color(_baseColor.r, _baseColor.g, _baseColor.b, _baseColor.a * _alpha);
+        if (_shadow != null)
+            _shadow.effectColor = new Color(_baseShadowColor.r, _baseShadowColor.g, _baseShadowColor.b,
+                _baseShadowColor.a * _alpha);
+    }
+
+    /// <summary>
+    /// Aim the arrow at the boss and return the alpha it wants. Zero when the boss is plainly in view -
+    /// the marker hovering over it does that job better than an arrow at the edge of the screen.
+    /// </summary>
+    private float UpdatePose(Vector3 bossPosition)
+    {
         Vector3 screenPoint = _camera.WorldToScreenPoint(bossPosition);
         bool behindCamera = screenPoint.z <= 0f;
         if (behindCamera)
@@ -85,11 +130,7 @@ public class BossArrow : MonoBehaviour
             && screenPoint.y >= 0f && screenPoint.y <= Screen.height;
 
         if (onScreen && !BehindHorizon(bossPosition))
-        {
-            // You can see the boss - the marker above it takes over from here.
-            _image.enabled = false;
-            return;
-        }
+            return 0f;   // you can see the boss - the marker above it takes over from here
 
         if (toBoss.sqrMagnitude < 1f) toBoss = Vector2.up;   // dead centre: any direction will do
 
@@ -112,7 +153,30 @@ public class BossArrow : MonoBehaviour
         float pulse = 1f + Mathf.Sin(Time.unscaledTime * pulseSpeed * Mathf.PI * 2f) * pulseAmount;
         _rect.localScale = Vector3.one * pulse;
 
-        _image.enabled = true;
+        return ProximityAlpha(bossPosition);
+    }
+
+    /// <summary>
+    /// Fades in as the player closes on the boss. Distance is measured as the arc between the two along
+    /// the surface - the only distance that means anything on a sphere, where the straight line between
+    /// two fish can run through the planet - and normalised so that 0 is on top of the boss and 1 is the
+    /// far side of the globe. Independent of globe radius, so retuning the arena does not retune this.
+    /// </summary>
+    private float ProximityAlpha(Vector3 bossPosition)
+    {
+        Transform player = PlayerFish.Current != null ? PlayerFish.Current.transform : null;
+        if (player == null) return 1f;
+
+        Vector3 centre = _arena != null ? _arena.GetCenter() : Vector3.zero;
+        Vector3 toPlayer = (player.position - centre).normalized;
+        Vector3 toBoss = (bossPosition - centre).normalized;
+        if (toPlayer.sqrMagnitude < 0.001f || toBoss.sqrMagnitude < 0.001f) return 1f;
+
+        float angle = Mathf.Acos(Mathf.Clamp(Vector3.Dot(toPlayer, toBoss), -1f, 1f));
+        float distance = angle / Mathf.PI;
+
+        // InverseLerp handles the reversed range: full strength when near, nothing past the fade-out.
+        return Mathf.InverseLerp(fadeOutDistance, fullStrengthDistance, distance);
     }
 
     /// <summary>

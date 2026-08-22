@@ -27,9 +27,27 @@ public class GameUI : MonoBehaviour
     private RectTransform pipsRow;
     private readonly List<Image> pips = new List<Image>();
     private PlayerFish player;
+    private GameObject uiRoot;
+
+    /// <summary>Everything this component builds hangs off one object under the canvas, by this name.</summary>
+    private const string UIRootName = "GameUIRoot";
 
     public void RebuildUI()
     {
+        // GameManager calls this on every scene load, the first one included - where our own Awake built
+        // the UI a moment earlier. Rebuilding then means discarding a whole canvas of objects to make an
+        // identical one, so only do the work when something is actually missing: a level change destroys
+        // the scene canvas and takes the UI with it, and OnPlayerDied calls in here to repair a panel that
+        // has gone. Destroyed objects report as null, so this reads the real state, not the last one.
+        if (uiRoot != null && gameOverPanel != null && victoryPanel != null && scoreText != null)
+        {
+            // GameManager clears its own panel references just before calling in here and expects the
+            // rebuild to hand them back, so re-wire them even when there is nothing to rebuild - otherwise
+            // it would have no panel to show when the player dies.
+            gameManager.SetUIPanels(gameOverPanel, victoryPanel);
+            return;
+        }
+
         gameOverPanel = null;
         victoryPanel = null;
         scoreText = null;
@@ -39,6 +57,7 @@ public class GameUI : MonoBehaviour
         pipsRow = null;
         pips.Clear();
         player = null;
+        uiRoot = null;
         BuildDefaultUI();
     }
 
@@ -243,6 +262,21 @@ public class GameUI : MonoBehaviour
             go.AddComponent<GraphicRaycaster>();
         }
 
+        // This runs twice on the first frame of a session - once from our own Awake, once from
+        // GameManager.OnSceneLoaded calling RebuildUI - so clear out anything a previous run left on the
+        // canvas rather than stacking a second HUD behind the live one. Renamed before Destroy, which only
+        // takes effect at the end of the frame and would otherwise still answer to Find below.
+        Transform stale = canvas.transform.Find(UIRootName);
+        if (stale != null)
+        {
+            stale.name = UIRootName + "Old";
+            Destroy(stale.gameObject);
+        }
+
+        uiRoot = new GameObject(UIRootName);
+        uiRoot.transform.SetParent(canvas.transform, false);
+        UITheme.Stretch(uiRoot, Vector2.zero, Vector2.one);
+
         if (gameOverPanel == null)
             gameOverPanel = CreatePanel("GameOver", UITheme.DefeatTint, UITheme.DefeatAccent,
                 "EATEN", "Something bigger got there first.", "Retry Level", () => gameManager.RetryLevel());
@@ -251,7 +285,7 @@ public class GameUI : MonoBehaviour
                 "LEVEL CLEAR", "You ate the biggest fish in the sea.", "Next Level", () => gameManager.NextLevel());
         if (scoreText == null)
             scoreText = CreateHud();
-        BossArrow.Attach(canvas);
+        BossArrow.Attach(canvas, uiRoot.transform);
 
         gameManager.SetUIPanels(gameOverPanel, victoryPanel);
         gameOverPanel.SetActive(false);
@@ -267,7 +301,7 @@ public class GameUI : MonoBehaviour
         string buttonText, System.Action buttonAction)
     {
         GameObject panel = new GameObject(name + "Panel");
-        panel.transform.SetParent(canvas.transform, false);
+        panel.transform.SetParent(uiRoot.transform, false);
         UITheme.Stretch(panel, Vector2.zero, Vector2.one);
         // The panel itself catches clicks so the game underneath cannot be interacted with.
         Image blocker = panel.AddComponent<Image>();
@@ -287,8 +321,12 @@ public class GameUI : MonoBehaviour
             new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.92f), FontStyle.Bold);
         UITheme.CreateText(card, "Message", message, 30, new Color(0.85f, 0.94f, 1f, 0.92f),
             new Vector2(0.10f, 0.40f), new Vector2(0.90f, 0.58f));
-        UITheme.CreateButton(card, buttonText, accent,
+        Button action = UITheme.CreateButton(card, buttonText, accent,
             new Vector2(0.28f, 0.10f), new Vector2(0.72f, 0.28f), buttonAction);
+        SubmitKey.Attach(action, buttonAction);
+        UITheme.CreateText(card, "KeyHint", "Space or Enter", 20,
+            new Color(0.85f, 0.94f, 1f, 0.55f),
+            new Vector2(0.20f, 0.025f), new Vector2(0.80f, 0.085f));
 
         return panel;
     }
@@ -300,7 +338,7 @@ public class GameUI : MonoBehaviour
     private Text CreateHud()
     {
         GameObject pill = new GameObject("ScorePill");
-        pill.transform.SetParent(canvas.transform, false);
+        pill.transform.SetParent(uiRoot.transform, false);
         Image bg = pill.AddComponent<Image>();
         bg.sprite = UITheme.RoundedRect;
         bg.type = Image.Type.Sliced;
@@ -332,7 +370,7 @@ public class GameUI : MonoBehaviour
         score.alignment = TextAnchor.MiddleRight;
 
         // Sits under the pill and only appears while muted, so the M key is never a silent mystery.
-        mutedText = UITheme.CreateText(canvas.transform, "MutedNotice", "Sound off  (M)", 24,
+        mutedText = UITheme.CreateText(uiRoot.transform, "MutedNotice", "Sound off  (M)", 24,
             new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.7f),
             Vector2.zero, Vector2.zero);
         RectTransform mutedRt = mutedText.GetComponent<RectTransform>();

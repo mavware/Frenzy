@@ -49,6 +49,10 @@ for all three).
 
 Eat smaller fish by touching them; avoid larger fish. Eating the boss fish clears the level.
 
+**Space** or **Enter** presses the button on every between-levels screen - Dive In, Retry Level, Next
+Level and the overworld's Continue - via `SubmitKey`. Enter is the colour picker during play, but those
+screens claim it while they are up.
+
 ## Reading the screen
 
 - **Corner pill** – your size tier against the boss's, the tier comparison being the thing that decides
@@ -58,7 +62,10 @@ Eat smaller fish by touching them; avoid larger fish. Eating the boss fish clear
   Turn it off with *Threat Tinting* on **GameManager**.
 - **Flickering** – you are in the spawn grace period and cannot be eaten.
 - **Gold arrow at the screen edge** – the way to the boss while it is off screen or behind the horizon.
-  Once it is in view, the gold chevron hovering over it takes over.
+  It fades in as you close on the boss and stays hidden while it is more than about half a globe away, so
+  it helps you finish the hunt rather than doing the whole hunt for you. Tune *Fade Out Distance* and
+  *Full Strength Distance* on **BossArrow**. Once the boss is in view, the chevron hovering over it takes
+  over.
 
 ## Tuning
 

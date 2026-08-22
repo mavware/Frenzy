@@ -14,9 +14,6 @@ public class EditorGlobeSceneAssets : IGlobeSceneAssets
     public const string PlayerVisualPrefabPath = "Assets/Resources/PlayerVisual.prefab";
     public const string PlayerAnimatorPath = "Assets/Resources/PlayerFishAnimator.controller";
 
-    private static readonly Color SeafloorColor = new Color(0.45f, 0.38f, 0.28f);
-    private static readonly Color FallbackWaterColor = new Color(0.15f, 0.25f, 0.45f);
-
     private Mesh _globeMesh;
 
     public GameObject PlayerVisualPrefab => AssetDatabase.LoadAssetAtPath<GameObject>(PlayerVisualPrefabPath);
@@ -32,7 +29,13 @@ public class EditorGlobeSceneAssets : IGlobeSceneAssets
             Object.DestroyImmediate(obj);
     }
 
-    public void ApplyWaterMaterial(Renderer renderer, bool isNew)
+    /// <summary>
+    /// Deliberately ignores the world for its main branch. This assigns the *shared* GlobeWater.mat
+    /// asset, so tinting it would bake one level's water permanently into a file every other level also
+    /// uses. Worlds are a play-mode thing; the saved scene shows the untinted material, which is exactly
+    /// world 1's water.
+    /// </summary>
+    public void ApplyWaterMaterial(Renderer renderer, bool isNew, WorldTheme theme)
     {
         if (renderer == null) return;
 
@@ -43,17 +46,51 @@ public class EditorGlobeSceneAssets : IGlobeSceneAssets
             if (!isNew) return; // leave whatever the scene already has rather than flattening it
             Shader lit = Shader.Find(RuntimeGlobeSceneAssets.LitShader);
             if (lit == null) return;
-            material = new Material(lit) { color = FallbackWaterColor };
+            // This one is ours, created here and embedded in the scene, so it can wear the world.
+            material = new Material(lit) { color = theme != null ? theme.fallbackWater : Color.blue };
         }
         renderer.sharedMaterial = material;
     }
 
-    public void ApplyFloorMaterial(Renderer renderer)
+    public void ApplyFloorMaterial(Renderer renderer, WorldTheme theme)
     {
-        if (renderer == null) return;
-        Shader lit = Shader.Find(RuntimeGlobeSceneAssets.LitShader);
-        if (lit == null) return;
-        renderer.sharedMaterial = new Material(lit) { color = SeafloorColor };
+        if (renderer == null || theme == null) return;
+
+        Material material = renderer.sharedMaterial;
+
+        // A material saved on disk was assigned on purpose and is shared with anything else using it.
+        if (material != null && EditorUtility.IsPersistent(material)) return;
+
+        // Otherwise this is the scene's own embedded material - FrenzyWorld.unity has exactly one and
+        // should keep having exactly one. Reuse it: this runs on every build now, not only when the
+        // floor is created, so creating a new Material each time would orphan the previous one inside
+        // the .unity file and add another on every Setup Scene.
+        if (material == null)
+        {
+            Shader lit = Shader.Find(RuntimeGlobeSceneAssets.LitShader);
+            if (lit == null) return;
+            material = new Material(lit) { name = "Seafloor" };
+            renderer.sharedMaterial = material;
+        }
+
+        material.color = theme.seafloor;
+        EditorUtility.SetDirty(renderer);
+    }
+
+    /// <summary>
+    /// Assigns the saved skybox asset rather than a runtime material, which a saved scene could not
+    /// reference. Only writes the asset's values when creating it - see GetOrCreateSkyboxMaterial.
+    /// </summary>
+    public void ApplySkybox(WorldTheme theme)
+    {
+        if (theme == null) return;
+
+        Material mat = FrenzyWorldSetup.GetOrCreateSkyboxMaterial(theme, overwrite: false);
+        if (mat == null) return;
+
+        RenderSettings.skybox = mat;
+        RenderSettings.ambientIntensity = theme.ambientIntensity;
+        DynamicGI.UpdateEnvironment();
     }
 
     public void ApplyGlobeMesh(GameObject target)

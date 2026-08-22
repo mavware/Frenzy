@@ -11,9 +11,6 @@ public class RuntimeGlobeSceneAssets : IGlobeSceneAssets
     public const string PlayerVisualResource = "PlayerVisual";
     public const string PlayerAnimatorResource = "PlayerFishAnimator";
 
-    private static readonly Color SeafloorColor = new Color(0.45f, 0.38f, 0.28f);
-    private static readonly Color FallbackWaterColor = new Color(0.15f, 0.25f, 0.45f);
-
     private readonly Material _waterMaterial;
     private readonly GameObject _aiFishPrefab;
     private readonly GameObject _aiBirdPrefab;
@@ -39,13 +36,17 @@ public class RuntimeGlobeSceneAssets : IGlobeSceneAssets
             Object.Destroy(obj);
     }
 
-    public void ApplyWaterMaterial(Renderer renderer, bool isNew)
+    public void ApplyWaterMaterial(Renderer renderer, bool isNew, WorldTheme theme)
     {
         if (renderer == null) return;
 
         if (_waterMaterial != null)
         {
-            renderer.material = Object.Instantiate(_waterMaterial);
+            // A per-instance copy, so dressing it in this level's world can never write through to the
+            // shared GlobeWater.mat asset.
+            Material instance = Object.Instantiate(_waterMaterial);
+            WorldThemes.ApplyToStylizedWater(instance, theme);
+            renderer.material = instance;
             return;
         }
 
@@ -60,31 +61,74 @@ public class RuntimeGlobeSceneAssets : IGlobeSceneAssets
                 // something ocean-coloured rather than leaving it grey. An authored one is left alone.
                 Shader lit = Shader.Find(LitShader);
                 if (lit != null)
-                    renderer.material = new Material(lit) { color = FallbackWaterColor };
+                    renderer.material = new Material(lit) { color = theme != null ? theme.fallbackWater : Color.blue };
             }
             return;
         }
 
+        // Already ocean water: re-dress the material we have rather than building another. Returning
+        // here instead - as this used to - would leave the previous level's world on the globe.
         Shader current = renderer.sharedMaterial != null ? renderer.sharedMaterial.shader : null;
         if (!isNew && current != null && current.name.Contains("Ocean Water"))
+        {
+            WorldThemes.ApplyToProceduralWater(renderer.material, theme);
             return;
+        }
 
         var material = new Material(waterShader);
-        material.SetColor("_BaseColor", new Color(0.25f, 0.72f, 0.88f, 0.58f));
-        material.SetColor("_CausticColor", new Color(1f, 0.2f, 0.55f, 1f));
-        material.SetFloat("_CausticScale", 1.2f);
-        material.SetFloat("_CausticSpeed", 0.5f);
-        material.SetFloat("_CausticStrength", 0.45f);
-        material.SetFloat("_CausticContrast", 2.2f);
+        WorldThemes.ApplyToProceduralWater(material, theme);
         renderer.material = material;
     }
 
-    public void ApplyFloorMaterial(Renderer renderer)
+    public void ApplyFloorMaterial(Renderer renderer, WorldTheme theme)
     {
-        if (renderer == null) return;
-        Shader lit = Shader.Find(LitShader);
-        if (lit == null) return;
-        renderer.material = new Material(lit) { color = SeafloorColor };
+        if (renderer == null || theme == null) return;
+
+        // Recolour the instance the renderer already owns. This now runs on every build rather than only
+        // when the floor is created, so a fresh Material per call would make one per level load.
+        Material material = renderer.sharedMaterial != null ? renderer.material : null;
+        if (material == null)
+        {
+            Shader lit = Shader.Find(LitShader);
+            if (lit == null) return;
+            material = new Material(lit);
+            renderer.material = material;
+        }
+        material.color = theme.seafloor;
+    }
+
+    /// <summary>
+    /// One material for the whole session, re-dressed per level.
+    ///
+    /// RenderSettings is per-scene, so every load reverts the skybox to the scene's own
+    /// StylizedSkybox.mat - writing to that asset in play mode would dirty it permanently, so we always
+    /// assign ours instead. DontUnloadUnusedAsset because during a load it is briefly unreferenced,
+    /// which is exactly when LoadScene's implicit UnloadUnusedAssets would collect it out from under
+    /// this static.
+    /// </summary>
+    private static Material _skybox;
+
+    public void ApplySkybox(WorldTheme theme)
+    {
+        if (theme == null) return;
+
+        if (_skybox == null)
+        {
+            Shader shader = Shader.Find(GlobeSkybox.ShaderName);
+            if (shader == null) return;
+            _skybox = new Material(shader)
+            {
+                name = "GlobeSkybox (runtime)",
+                hideFlags = HideFlags.DontUnloadUnusedAsset,
+            };
+        }
+
+        GlobeSkybox.Configure(_skybox, theme);
+        RenderSettings.skybox = _skybox;
+        RenderSettings.ambientIntensity = theme.ambientIntensity;
+        // Ambient mode is Skybox, and re-tinting an already-assigned material does not re-project the
+        // ambient probe on its own.
+        DynamicGI.UpdateEnvironment();
     }
 
     public void ApplyGlobeMesh(GameObject target) => GlobeSphereMesh.Apply(target);

@@ -86,35 +86,25 @@ public class SphericalMovement : MonoBehaviour
         SnapToSphere();
     }
 
-    /// <summary>Move using spherical coordinates (theta, phi). Stable everywhere - no pole singularities. northSouth: +1 = north (W), -1 = south (S). eastWest: +1 = east (D), -1 = west (A).</summary>
-    public void MoveInSphericalCoordinates(float northSouth, float eastWest, float speed)
-    {
-        RecoverPosition();
-        RefreshGlobeIfNeeded();
-        if (GlobeRadius < 0.1f) return;
-
-        Vector3 p = _positionOnSphere.normalized;
-        float y = Mathf.Clamp(p.y, -1f, 1f);
-        float theta = Mathf.Acos(y);
-        float phi = Mathf.Atan2(p.z, p.x);
-
-        const float poleEpsilon = 0.02f;
-        float dTheta = (-northSouth) * speed * Time.deltaTime / EffectiveRadius;
-        float sinTheta = Mathf.Sin(theta);
-        float dPhi = Mathf.Abs(sinTheta) < poleEpsilon ? 0f : (eastWest * speed * Time.deltaTime / (EffectiveRadius * sinTheta));
-
-        theta = Mathf.Clamp(theta + dTheta, poleEpsilon, Mathf.PI - poleEpsilon);
-        phi += dPhi;
-
-        float st = Mathf.Sin(theta);
-        _positionOnSphere = new Vector3(st * Mathf.Cos(phi), Mathf.Cos(theta), st * Mathf.Sin(phi)).normalized;
-        _forwardTangent = Vector3.ProjectOnPlane(new Vector3(st * Mathf.Cos(phi + 0.01f), Mathf.Cos(theta), st * Mathf.Sin(phi + 0.01f)) - _positionOnSphere, _positionOnSphere).normalized;
-        if (_forwardTangent.sqrMagnitude < 0.01f)
-            EnsureForwardTangentValid(_positionOnSphere);
-        SnapToSphere();
-    }
-
-    /// <summary>Move in a world-space tangent direction. Updates via spherical (theta,phi) so position never corrupts or snaps to pole.</summary>
+    /// <summary>
+    /// Advance along the great circle running through this position in the given tangent direction.
+    ///
+    /// A step of arc length d on a sphere of radius r is a rotation of d/r radians in the plane spanned by
+    /// the position and the heading, which moves both together:
+    ///
+    ///     p' = p·cos(a) + t·sin(a)
+    ///     t' = t·cos(a) - p·sin(a)
+    ///
+    /// Exact, and defined everywhere on the sphere. This used to integrate theta and phi separately and
+    /// clamp theta away from the poles, which made the poles sticky: anything heading over one could not
+    /// cross, so it pinned itself to a ring 1 degree out and whipped around it (the phi step is divided by
+    /// sin(theta), which the clamp held at 0.02). Fish that wandered north or south stayed there, which is
+    /// most of what "the fish all congregate in the same places" was. There is no pole here to get caught
+    /// on - the rotation carries a fish straight over one and out the other side.
+    ///
+    /// t' is also the correct parallel transport of the heading, so swimming "straight" traces a real
+    /// great circle rather than drifting.
+    /// </summary>
     public void MoveInTangentDirection(Vector3 worldTangentDirection, float speed)
     {
         RecoverPosition();
@@ -128,67 +118,45 @@ public class SphericalMovement : MonoBehaviour
         if (tangentLen < 0.0001f) return;
         tangent /= tangentLen;
 
-        float y = Mathf.Clamp(up.y, -1f, 1f);
-        float theta = Mathf.Acos(y);
-        float phi = Mathf.Atan2(up.z, up.x);
+        // Arc length over radius. Birds use EffectiveRadius, so flying higher covers the same ground speed.
+        float angle = speed * Time.deltaTime / EffectiveRadius;
+        if (Mathf.Abs(angle) < 1e-7f) return;
 
-        const float poleEpsilon = 0.02f;
-        float st = Mathf.Max(Mathf.Sin(theta), 0.02f);
-        float a = Mathf.Cos(theta) * (tangent.x * Mathf.Cos(phi) + tangent.z * Mathf.Sin(phi)) - tangent.y * Mathf.Sin(theta);
-        float b = -tangent.x * Mathf.Sin(phi) + tangent.z * Mathf.Cos(phi);
-        bool nearNorthPole = theta <= poleEpsilon * 2f;
-        bool nearSouthPole = theta >= Mathf.PI - poleEpsilon * 2f;
-        if (nearNorthPole || nearSouthPole)
-        {
-            // Only fix b (phi component) when it's degenerate; keep a so we can move off the pole.
-            float txzSq = tangent.x * tangent.x + tangent.z * tangent.z;
-            if (txzSq < 0.0001f)
-                b = 1f;
-            else if (Mathf.Abs(b) < 0.01f)
-            {
-                float tangentAngle = Mathf.Atan2(tangent.z, tangent.x);
-                float phiDeg = phi * Mathf.Rad2Deg;
-                float tangentDeg = tangentAngle * Mathf.Rad2Deg;
-                float diff = Mathf.DeltaAngle(phiDeg, tangentDeg) * Mathf.Deg2Rad;
-                b = diff > 0f ? 1f : (diff < 0f ? -1f : 1f);
-            }
-        }
-        float dt = speed * Time.deltaTime / EffectiveRadius;
-        theta += a * dt;
-        phi += (b / st) * dt;
+        float cos = Mathf.Cos(angle);
+        float sin = Mathf.Sin(angle);
+        Vector3 newPos = up * cos + tangent * sin;
+        Vector3 newTangent = tangent * cos - up * sin;
 
-        theta = Mathf.Clamp(theta, poleEpsilon, Mathf.PI - poleEpsilon);
-        float sinT = Mathf.Sin(theta);
-        Vector3 newPos = new Vector3(sinT * Mathf.Cos(phi), Mathf.Cos(theta), sinT * Mathf.Sin(phi));
         if (float.IsNaN(newPos.x) || newPos.sqrMagnitude < 0.5f) return;
+
         _positionOnSphere = newPos.normalized;
-        _forwardTangent = Vector3.ProjectOnPlane(tangent, _positionOnSphere).normalized;
+        // Perpendicular already by construction; re-projected only to stop float drift accumulating.
+        _forwardTangent = Vector3.ProjectOnPlane(newTangent, _positionOnSphere).normalized;
         if (_forwardTangent.sqrMagnitude < 0.01f)
             EnsureForwardTangentValid(_positionOnSphere);
         SnapToSphere();
     }
 
-    /// <summary>Move in tangent plane: x = strafe (right), y = forward. Uses persistent forward so poles don't trap the player.</summary>
-    public void MoveTangent(float strafe, float forward, float speed)
+    /// <summary>
+    /// Point in a uniformly random direction along the surface. Spawners call this: without it every
+    /// creature inherits the prefab's identity rotation, so their headings all start as the same world
+    /// axis projected onto the sphere - a vector field whose flow lines are the meridians of that axis.
+    /// Every fish then swims a meridian and they all pile into the two points those meridians meet at.
+    /// </summary>
+    public void SetRandomHeading()
     {
-        Vector3 up = _positionOnSphere;
-        EnsureForwardTangentValid(up);
+        Vector3 up = PositionOnSphere;
+        // Any axis not parallel to up gives a first tangent to measure the angle from.
+        Vector3 reference = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right);
+        if (reference.sqrMagnitude < 0.0001f)
+            reference = Vector3.Cross(up, Vector3.forward);
+        reference = reference.normalized;
 
-        // Build basis from our persistent forward: right = perpendicular to forward in tangent plane.
-        Vector3 right = Vector3.Cross(up, _forwardTangent);
-        if (right.sqrMagnitude < 0.0001f)
-            right = Vector3.Cross(globeUp, up);
-        if (right.sqrMagnitude < 0.0001f)
-            right = Vector3.Cross(up, Vector3.forward);
-        right = right.normalized;
-
-        Vector3 tangentVelocity = (right * strafe + _forwardTangent * forward).normalized * speed;
-        _positionOnSphere = (_positionOnSphere + tangentVelocity * Time.deltaTime / EffectiveRadius).normalized;
-        // Keep forward in tangent plane and update to movement direction when moving
-        if (tangentVelocity.sqrMagnitude > 0.0001f)
-            _forwardTangent = Vector3.ProjectOnPlane(tangentVelocity, _positionOnSphere).normalized;
-        EnsureForwardTangentValid(_positionOnSphere);
-
+        Vector3 other = Vector3.Cross(up, reference).normalized;
+        float angle = Random.Range(0f, Mathf.PI * 2f);
+        _forwardTangent = (reference * Mathf.Cos(angle) + other * Mathf.Sin(angle)).normalized;
+        if (_forwardTangent.sqrMagnitude < 0.01f)
+            EnsureForwardTangentValid(up);
         SnapToSphere();
     }
 

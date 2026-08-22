@@ -37,7 +37,11 @@ Adding a new fish species means adding its FBX name to the arrays in **both** `C
 
 `SphericalMovement` is the source of truth for where an object is: a normalized direction from the globe center (`_positionOnSphere`) plus a tangent heading (`_forwardTangent`). `transform.position` is *derived* each frame from `direction * (radius + heightOffset + jumpOffset)`.
 
-Never write `transform.position` or `transform.rotation` for gameplay objects. Go through `MoveInTangentDirection()`, `Turn()`, `SetPositionOnSphere()`, `FaceToward()`, `SetJumpOffset()`, `SetHeightOffset()` (birds use the last one to fly above the water). `RecoverPosition()` re-syncs from the transform if something desyncs it.
+Never write `transform.position` or `transform.rotation` for gameplay objects. Go through `MoveInTangentDirection()`, `Turn()`, `SetPositionOnSphere()`, `SetRandomHeading()`, `FaceToward()`, `SetJumpOffset()`, `SetHeightOffset()` (birds use the last one to fly above the water). `RecoverPosition()` re-syncs from the transform if something desyncs it.
+
+`MoveInTangentDirection` is a **great-circle rotation** of the (position, heading) pair by `distance / radius` radians — exact, and defined everywhere on the sphere. Do not reintroduce theta/phi integration: it needs a pole clamp, and that clamp made the poles a trap you could not swim over (a fish heading north pinned itself to a ring 1.15° out and orbited it). The returned heading is the correct parallel transport, so "straight" really is a great circle.
+
+**Anything spawned must be given a heading**, with `SetRandomHeading()`. A prefab instantiated at `Quaternion.identity` starts with `forward` = world +Z, and `SphericalMovement.Awake` projects that onto the tangent plane — so a whole population shares one heading field whose flow lines are the meridians of that axis, and every creature swims into the two points those meridians meet. That, not the poles, is what made fish congregate.
 
 `GlobeArena` owns radius and center and is auto-found via `FindFirstObjectByType` — most components self-wire this way rather than requiring inspector references.
 
@@ -80,13 +84,15 @@ Animation is driven by a single `Speed` float on the Animator plus `animator.spe
 
 The control list itself lives once, in `UITheme.Controls`, and is drawn by both the level-start screen and the pause menu — add a key there and both pick it up.
 
+**`SubmitKey`** makes Space/Enter press a button. Attach it to the `Button` and it listens only while that button is on screen (panels are shown with `SetActive`, so an inactive panel's handler is inactive too), with a short arm delay so dying mid-dash doesn't skip the screen that just appeared. It is one-shot, defers to `PauseMenu` / `PlayerColorMenu` / `LevelStartIntro`, and owns the only copy of the two-input-path key read.
+
 ### UI
 
 `UITheme` holds the palette, the procedurally generated sprites (nothing is imported, because the scene exists in two parallel forms and inspector-wired assets only work in one) and the factories the panels are built from.
 
 Two singletons keep a canvas alive across scene loads — `PauseMenu` (Esc) and `PlayerColorMenu` (Enter) — both self-bootstrapping from `RuntimeInitializeOnLoadMethod` so neither form of the scene has to wire them. Their canvases carry a **`PersistentOverlayCanvas`** marker, and level UI finds its canvas through **`UITheme.FindSceneCanvas()`**, which skips them: parenting level UI to a surviving canvas would stack a second copy of it on every level change. Both freeze the game with `Time.timeScale = 0` and restore the previous value, and both make `PlayerFish.Update` early-return, since it would otherwise keep resolving eats and deaths behind the menu.
 
-The HUD (`GameUI`) leads on **your tier against `GameManager.BossTier`** — that comparison decides every collision — with growth pips under it (`PlayerFish.GrowthProgress` / `FishRequiredToGrow`). `BossArrow` pins a screen-edge arrow to the boss whenever it is off screen or behind the globe's horizon; `BossMarker` covers the case where you can already see it. `ThreatTint` multiplies a red or green tint onto each AI creature's material instances by tier against the player, refreshed only when the player's tier changes; `GameManager.threatTinting` turns it off.
+The HUD (`GameUI`) leads on **your tier against `GameManager.BossTier`** — that comparison decides every collision — with growth pips under it (`PlayerFish.GrowthProgress` / `FishRequiredToGrow`). `BossArrow` pins a screen-edge arrow to the boss whenever it is off screen or behind the globe's horizon, fading in by arc distance so it is only there for the last stretch; `BossMarker` covers the case where you can already see it. `ThreatTint` multiplies a red or green tint onto each AI creature's material instances by tier against the player, refreshed only when the player's tier changes; `GameManager.threatTinting` turns it off.
 
 ### Rendering
 

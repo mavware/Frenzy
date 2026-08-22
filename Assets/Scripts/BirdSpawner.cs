@@ -70,7 +70,10 @@ public class BirdSpawner : MonoBehaviour
         SphericalMovement sm = go.GetComponent<SphericalMovement>();
         if (b != null) b.SetSizeTier(tier);
         if (sm != null)
+        {
             sm.SetPositionOnSphere(dir);
+            sm.SetRandomHeading();   // same reason as FishSpawner - see SphericalMovement.SetRandomHeading
+        }
 
         ApplyVisual(go);
 

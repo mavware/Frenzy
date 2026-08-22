@@ -14,10 +14,17 @@ using UnityEngine;
 /// </summary>
 public class ThreatTint : MonoBehaviour
 {
-    /// <summary>Multiplied onto a creature that is big enough to eat the player.</summary>
-    private static readonly Color DangerTint = new Color(1f, 0.42f, 0.36f);
-    /// <summary>Multiplied onto a creature the player can eat.</summary>
-    private static readonly Color PreyTint = new Color(0.55f, 1f, 0.62f);
+    /// <summary>
+    /// The tints come from the level's world, not from here: each one picks a danger/prey pair that
+    /// separates against its own water, so the water is free to be any colour without the size
+    /// hierarchy - the only thing these cues carry - going unreadable. See WorldThemes.
+    /// </summary>
+    private static Color DangerTint =>
+        WorldThemes.Current != null ? WorldThemes.Current.dangerTint : new Color(1f, 0.42f, 0.36f);
+
+    private static Color PreyTint =>
+        WorldThemes.Current != null ? WorldThemes.Current.preyTint : new Color(0.55f, 1f, 0.62f);
+
     private const float DangerStrength = 0.38f;
     private const float PreyStrength = 0.22f;
 
@@ -32,6 +39,7 @@ public class ThreatTint : MonoBehaviour
     private int _tier;
     private bool _tiesArePrey;
     private int _appliedPlayerTier = int.MinValue;
+    private WorldTheme _appliedTheme;
 
     /// <summary>
     /// Start tinting <paramref name="go"/>'s Visual. <paramref name="tiesArePrey"/> follows the eating
@@ -71,8 +79,10 @@ public class ThreatTint : MonoBehaviour
     private void LateUpdate()
     {
         int playerTier = PlayerFish.CurrentTier;
-        if (playerTier == _appliedPlayerTier) return;
+        WorldTheme theme = WorldThemes.Current;
+        if (playerTier == _appliedPlayerTier && ReferenceEquals(theme, _appliedTheme)) return;
         _appliedPlayerTier = playerTier;
+        _appliedTheme = theme;
         Apply(playerTier);
     }
 
