@@ -15,6 +15,16 @@ public class Bird : MonoBehaviour
     [SerializeField] private float baseScale = 0.4f;
     [SerializeField] private float scalePerTier = 0.35f;
 
+    /// <summary>
+    /// A bird sits half a step above the fish tier it is given - in world size and in the feeding
+    /// hierarchy alike - so a tier-2 bird is bigger than every tier-2 fish and smaller than every tier-3
+    /// one. On whole tiers a bird was the one creature that could be neither prey nor threat: a same-tier
+    /// bird was inert, untinted, and indistinguishable from one you were allowed to eat, yet bouncing off
+    /// it taught you nothing about which it was.
+    /// Compare a bird against a fish through <see cref="SizeRank"/>, never <see cref="SizeTier"/>.
+    /// </summary>
+    public const float TierOffset = 0.5f;
+
     [Header("Visual")]
     [Tooltip("Local rotation (Euler) for the Visual mesh. -90 X suits the capsule placeholder, whose long " +
         "axis is +Y; the bird models import beak = +Z and need zero. The spawner sets this when it swaps in a model.")]
@@ -37,6 +47,13 @@ public class Bird : MonoBehaviour
 
     public SphericalMovement SphericalMovement => sphericalMovement;
     public int SizeTier => sizeTier;
+
+    /// <summary>
+    /// This bird's place in the size hierarchy, on the same scale as <see cref="Fish.SizeTier"/> but
+    /// offset by <see cref="TierOffset"/> - so it never lands exactly on a fish tier and every fish/bird
+    /// pairing resolves to eat or be eaten.
+    /// </summary>
+    public float SizeRank => sizeTier + TierOffset;
 
     /// <summary>World-space radius of this bird's body, measured from the Visual mesh and scaled by tier.</summary>
     public float BodyRadius => LocalBodyRadius * CurrentScale;
@@ -139,9 +156,13 @@ public class Bird : MonoBehaviour
             visual.localRotation = Quaternion.Euler(visualRotationEuler);
     }
 
+    /// <summary>
+    /// World scale for a bird on the given tier. Half a tier's worth of growth above the fish of the same
+    /// number (see <see cref="TierOffset"/>), so what you can and cannot eat is legible at a glance.
+    /// </summary>
     public float GetScaleForTier(int tier)
     {
-        return baseScale + tier * scalePerTier;
+        return baseScale + (tier + TierOffset) * scalePerTier;
     }
 
     public void SetSizeTier(int tier)

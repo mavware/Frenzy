@@ -126,7 +126,7 @@ public class FishSpawner : MonoBehaviour
         // Also after ApplyVisual - the tint takes material instances off the Visual that call just built.
         // Ties go to the player when eating fish, so a same-tier fish is prey.
         if (GameManager.Instance == null || GameManager.Instance.ThreatTinting)
-            ThreatTint.Attach(go, tier, tiesArePrey: true);
+            ThreatTint.Attach(go, tier);
 
         if (tier < currentCounts.Length)
             currentCounts[tier]++;

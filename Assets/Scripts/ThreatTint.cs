@@ -36,22 +36,21 @@ public class ThreatTint : MonoBehaviour
     }
 
     private readonly List<Target> _targets = new List<Target>();
-    private int _tier;
-    private bool _tiesArePrey;
+    private float _sizeRank;
     private int _appliedPlayerTier = int.MinValue;
     private WorldTheme _appliedTheme;
 
     /// <summary>
-    /// Start tinting <paramref name="go"/>'s Visual. <paramref name="tiesArePrey"/> follows the eating
-    /// rules: the player wins ties against fish, but has to be strictly larger to catch a bird.
+    /// Start tinting <paramref name="go"/>'s Visual. <paramref name="sizeRank"/> is on the player's tier
+    /// scale: a fish passes its tier outright, a bird passes tier + <see cref="Bird.TierOffset"/>. That
+    /// single number carries the eating rules - the player wins ties, and a bird never ties.
     /// </summary>
-    public static void Attach(GameObject go, int tier, bool tiesArePrey)
+    public static void Attach(GameObject go, float sizeRank)
     {
         if (go == null) return;
         var tint = go.GetComponent<ThreatTint>();
         if (tint == null) tint = go.AddComponent<ThreatTint>();
-        tint._tier = tier;
-        tint._tiesArePrey = tiesArePrey;
+        tint._sizeRank = sizeRank;
         tint.CollectTargets();
         tint._appliedPlayerTier = int.MinValue;   // force a re-apply against the new Visual
     }
@@ -91,10 +90,9 @@ public class ThreatTint : MonoBehaviour
         Color tint = Color.white;
         if (playerTier >= 0)
         {
-            if (_tier > playerTier)
-                tint = Color.Lerp(Color.white, DangerTint, DangerStrength);
-            else if (_tiesArePrey || _tier < playerTier)
-                tint = Color.Lerp(Color.white, PreyTint, PreyStrength);
+            tint = _sizeRank > playerTier
+                ? Color.Lerp(Color.white, DangerTint, DangerStrength)
+                : Color.Lerp(Color.white, PreyTint, PreyStrength);
         }
 
         foreach (Target t in _targets)

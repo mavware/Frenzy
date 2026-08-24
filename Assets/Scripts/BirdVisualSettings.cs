@@ -7,7 +7,8 @@ using UnityEngine;
 public class BirdVisualSettings : MonoBehaviour
 {
     [Tooltip("Scale applied to the visual when parented under the bird. Lower than the fish's 50 because the " +
-        "sparrow's wingspan is large in model space - 20 puts a tier-0 bird at roughly tier-0 fish size.")]
+        "sparrow's wingspan is large in model space - 20 puts a tier-0 bird midway between a tier-0 and a " +
+        "tier-1 fish, which is where Bird.TierOffset means it to sit.")]
     [SerializeField] private float meshScale = 20f;
 
     [Tooltip("Local Euler rotation for the visual mesh. The sparrow imports beak = +Z and back = +Y, " +

@@ -395,7 +395,9 @@ public class PlayerFish : MonoBehaviour
         for (int i = 0; i < allBirds.Count; i++)
         {
             Bird bird = allBirds[i];
-            if (bird == null || fish.SizeTier <= bird.SizeTier) continue;
+            // Against a bird the comparison is by SizeRank, which sits half a tier above its number -
+            // there is no tie to resolve, so this is prey exactly when we outrank it.
+            if (bird == null || fish.SizeTier < bird.SizeRank) continue;
             if (!bird.IsInContactRange(sphericalMovement.WorldPosition, fish.ContactRadius)) continue;
 
             bird.OnEatenBy(fish);
@@ -454,7 +456,7 @@ public class PlayerFish : MonoBehaviour
         for (int i = 0; i < allBirds.Count; i++)
         {
             Bird bird = allBirds[i];
-            if (bird == null || bird.SizeTier <= fish.SizeTier) continue;
+            if (bird == null || bird.SizeRank < fish.SizeTier) continue;
             if (!bird.IsInContactRange(myWorldPos, fish.ContactRadius)) continue;
 
             Die();

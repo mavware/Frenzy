@@ -15,7 +15,8 @@ public class BirdSpawner : MonoBehaviour
     [SerializeField] private RuntimeAnimatorController birdAnimator;
 
     [Header("Population")]
-    [Tooltip("Target count per tier (tier 0 = smallest).")]
+    [Tooltip("Target count per tier (tier 0 = smallest). A tier here is half a step above the fish tier of " +
+        "the same number - see Bird.TierOffset - so birds never match a fish for size.")]
     [SerializeField] private int[] tierCounts = { 10, 6, 3, 1 };
 
     [Header("Spawn Placement")]
@@ -77,10 +78,10 @@ public class BirdSpawner : MonoBehaviour
 
         ApplyVisual(go);
 
-        // A bird has to be strictly smaller than the player to be eaten, so a same-tier bird is neither
-        // prey nor a threat and stays untinted.
+        // A bird ranks half a tier above its number (Bird.TierOffset), so it is always one or the other:
+        // a tier-N bird is a threat to a tier-N player and prey to a tier-N+1 one.
         if (GameManager.Instance == null || GameManager.Instance.ThreatTinting)
-            ThreatTint.Attach(go, tier, tiesArePrey: false);
+            ThreatTint.Attach(go, tier + Bird.TierOffset);
 
         if (tier < currentCounts.Length)
             currentCounts[tier]++;

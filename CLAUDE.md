@@ -104,7 +104,7 @@ Animation is driven by a single `Speed` float on the Animator plus `animator.spe
 
 ### AI
 
-`AIFish` tiers 0–2 only wander in straight lines; tier 3+ flee larger fish and chase smaller ones within `detectionRadius`. `AIBird`/`Bird`/`BirdSpawner` mirror the fish stack but fly at a `heightOffset` above the surface and are eaten by strictly-larger fish only.
+`AIFish` tiers 0–2 only wander in straight lines; tier 3+ flee larger fish and chase smaller ones within `detectionRadius`. `AIBird`/`Bird`/`BirdSpawner` mirror the fish stack but fly at a `heightOffset` above the surface. **Birds sit on half-steps**: `Bird.TierOffset` (0.5) puts a tier-N bird above every tier-N fish and below every tier-N+1 one, in world scale and in the hierarchy alike, so no fish/bird pairing is ever a tie. Compare a bird to a fish through `Bird.SizeRank`, never `SizeTier` — a tie used to leave the bird inert, untinted, and indistinguishable from a meal. `ThreatTint.Attach` takes that same rank as a float, which is the whole of the eating rule: `rank > playerTier` is danger, anything else is prey (fish pass their tier outright, so the player still wins ties against fish).
 
 ### Input
 
