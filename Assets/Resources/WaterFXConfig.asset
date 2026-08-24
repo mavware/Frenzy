@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99e136c5454a44b9c883adafa17b245f, type: 3}
+  m_Name: WaterFXConfig
+  m_EditorClassIdentifier: Assembly-CSharp::WaterFXConfig
+  swimTrail:
+    prefab: {fileID: 2485276936549234680, guid: a500764f1a0d3654db7718249e73c3d3, type: 3}
+    scale: 3
+    surfaceLift: 0
+  trailRate: 16
+  trailRiseSpeed: 2.2
+  trailBehind: 0.75
+  wakeEnabled: 0
+  rippleWakeMaterial: {fileID: 2100000, guid: 5c1f6a6cb880a4285adc60b9a165f58d, type: 2}
+  wakeInterval: 0.11
+  wakeSize: 7
+  wakeLife: 4.3
+  wakeLift: 0.12
+  wakeBehind: 0.9
+  wakeOpacity: 1
+  wakeRingWidth: 0.13
+  wakeSoftness: 0.15
+  wakeTrailingRing: 0.8
+  wakeMinRadius: 0.04
+  wakeWhiteness: 0.91
+  wakePoolSize: 48
+  eaten:
+    prefab: {fileID: 3381772053132140057, guid: 673dd86dc0590e84a976de2f8dc35a63, type: 3}
+    scale: 5
+    surfaceLift: 0
+  bossEaten:
+    prefab: {fileID: 5056385361940353899, guid: 5831d4dc964245b4d935906496064f8f, type: 3}
+    scale: 0.8
+    surfaceLift: 0
+  jumpOff:
+    prefab: {fileID: 8585649807550039280, guid: 224c4574d4d272a4b92df19ede61b338, type: 3}
+    scale: 0.6
+    surfaceLift: 0.1
+  land:
+    prefab: {fileID: 2586947100091486788, guid: bf97aaa7a02fd834782d32dcc497cbef, type: 3}
+    scale: 4
+    surfaceLift: 0.2
