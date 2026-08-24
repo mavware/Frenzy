@@ -25,6 +25,7 @@ public class FishSpawner : MonoBehaviour
     private int[] tierCounts;
     private int[] currentCounts;
     private int bossTier;
+    private bool hasBoss;
     private int currentLevel;
     private float nextRespawnTime;
 
@@ -50,17 +51,22 @@ public class FishSpawner : MonoBehaviour
     {
         currentLevel = GameManager.Instance != null ? GameManager.Instance.CurrentLevel : 1;
         bossTier = GameManager.Instance != null ? GameManager.Instance.BossTier : Mathf.Min(3 + currentLevel, 5);
+        hasBoss = GameManager.Instance == null || GameManager.Instance.LevelHasBoss;
         tierCounts = GetTierCountsForLevel(currentLevel);
         currentCounts = new int[tierCounts.Length];
     }
 
-    /// <summary>One boss at top tier; lower tiers scale with level (harder = more fish).</summary>
+    /// <summary>
+    /// One boss at top tier; lower tiers scale with level (harder = more fish). A level whose goals never
+    /// mention the boss simply stops at the tier below - the water is still full of things that can eat
+    /// you, there is just nothing pretending to be the objective.
+    /// </summary>
     private int[] GetTierCountsForLevel(int level)
     {
-        int[] counts = new int[bossTier + 1];
+        int[] counts = new int[hasBoss ? bossTier + 1 : bossTier];
         for (int i = 0; i < bossTier; i++)
             counts[i] = 12 + level * 3 - i * 2;
-        counts[bossTier] = 1;
+        if (hasBoss) counts[bossTier] = 1;
         return counts;
     }
 
@@ -99,7 +105,7 @@ public class FishSpawner : MonoBehaviour
         if (f != null)
         {
             f.SetSizeTier(tier);
-            if (tier == bossTier)
+            if (hasBoss && tier == bossTier)
                 f.SetScaleMultiplier(1.5f);
         }
         if (sm != null)
@@ -114,7 +120,7 @@ public class FishSpawner : MonoBehaviour
 
         // After ApplyVisual: the marker sizes itself off BodyRadius, which is measured from the mesh that
         // call just swapped in.
-        if (f != null && tier == bossTier)
+        if (f != null && hasBoss && tier == bossTier)
             BossMarker.Attach(f);
 
         // Also after ApplyVisual - the tint takes material instances off the Visual that call just built.
@@ -155,10 +161,10 @@ public class FishSpawner : MonoBehaviour
         RuntimeAnimatorController animController = null;
 
         // Boss gets a unique model per level
-        bool isBoss = (tier == bossTier);
+        bool isBoss = hasBoss && tier == bossTier;
         if (isBoss)
         {
-            var bossEntry = fishTierConfig.GetBossEntry(currentLevel);
+            var bossEntry = fishTierConfig.GetBossEntry(FishTierConfig.BossSlotForLevel(currentLevel));
             if (bossEntry != null && bossEntry.visualPrefab != null)
             {
                 visualPrefab = bossEntry.visualPrefab;
@@ -256,7 +262,7 @@ public class FishSpawner : MonoBehaviour
 
         for (int tier = 0; tier < tierCounts.Length; tier++)
         {
-            if (tier == bossTier) continue;
+            if (hasBoss && tier == bossTier) continue;   // the boss is never replaced
             int target = tierCounts[tier];
             if (present[tier] < target)
             {

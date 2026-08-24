@@ -49,9 +49,41 @@ for all three).
 
 Eat smaller fish by touching them; avoid larger fish. Eating the boss fish clears the level.
 
+The overworld map is where you land after every level, however it ended — cleared, or eaten. It opens
+when you start a run too, showing where you are, what that level asks for, and which
+boss ends the globe. **← →** move the selection and the fish swims there, one marker at a time, or
+across open space if you pick a level on the other globe. Levels past the furthest you have reached are
+locked and the cursor skips them. Dive In enters whichever level is selected.
+
 **Space** or **Enter** presses the button on every between-levels screen - Dive In, Retry Level, Next
 Level and the overworld's Continue - via `SubmitKey`. Enter is the colour picker during play, but those
 screens claim it while they are up.
+
+## Worlds
+
+Each of the fifteen worlds is a **globe holding several levels** — four to six each, 79 levels before
+the cycle repeats. You play a region's levels one after another, and clearing its **last** level (always a
+boss fight) sends the journey off that globe and across open space to the next one, which you can see
+waiting in its own colours on the overworld map. The world's name appears on the level-start banner under the
+level number. They live in `Assets/Scripts/WorldTheme.cs` as plain code, no art assets involved; add
+one by appending to `WorldThemes.All`, but read the three invariants in that file's header first —
+each world carries its own threat-tint pair precisely so its water is free to be any colour.
+
+The saved scene always shows world 1, because the author-time path assigns shared material assets it
+must not tint. Every other world appears in play mode only.
+
+## Level goals
+
+Each level states an objective on the Dive In screen and tracks it in the strip under the HUD pill.
+A goal is a verb, a target and a count — *Eat · bird · 3*, *Bounce off · boss · 3*, *Grow · self · 4*,
+*Survive · self · 30* — and the level ends when every goal is met. "Eat the boss" is just the default
+goal, which is why most levels play as they always have.
+
+Edit them in `LevelGoals.ByLevel` in `Assets/Scripts/LevelGoal.cs`; one line per level, and a level can
+list more than one goal.
+
+A level only spawns a boss if one of its goals mentions the boss. On the others the biggest fish is one
+tier smaller and there is no gold marker, no boss name on the banner and no boss line in the HUD.
 
 ## Reading the screen
 

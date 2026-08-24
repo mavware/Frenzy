@@ -157,18 +157,43 @@ public static class FrenzyWorldSetup
         }
 
         // Tier entries: tier -> species FBX variants
+        // Every fish model in Assets/Models, placed by rough real-world size. Each visual prefab
+        // carries its own animator (Tools > Frenzy World > Create Per-Variant Fish Animators), which
+        // is what lets one tier mix species at all - clips bind to bones by transform path, and these
+        // variants do not share skeletons.
         string[][] tierFbxNames = new string[][]
         {
-            new[] { "GuppyFish_01", "GuppyFish_02", "GuppyFish_03", "GuppyFish_04" },                             // Tier 0
-            new[] { "ClownFish_01", "ClownFish_02", "ClownFish_03", "ClownFish_04" },                              // Tier 1
+            // Tier 0 - guppy, cardinal, blenny, bass fry
+            new[] { "GuppyFish_01", "GuppyFish_02", "GuppyFish_03", "GuppyFish_04", "CardinalFish_01",
+                "CardinalFish_02", "Exallias_Brevis_01", "Exallias_Brevis_02", "CandyBassle_01",
+                "CandyBassle_02" },
+            // Tier 1 - clown, betta, mandarin, pinecone
+            new[] { "ClownFish_01", "ClownFish_02", "ClownFish_03", "ClownFish_04", "BettaFish_01", "BettaFish_02",
+                "BettaFish_03", "BettaFish_04", "MandarinFish_01", "MandarinFish_02", "MandarinFish_03",
+                "MandarinFish_04", "PineCone_Fish_01", "PineCone_Fish_02" },
+            // Tier 2 - butterfly, moorish idol, filefish, smaller angels
             new[] { "ButterflyFish_01", "ButterflyFish_02", "ButterflyFish_03", "ButterflyFish_04",
-                    "ButterFlyFish_05", "ButterFlyFish_06", "ButterFlyFish_07", "ButterFlyFish_08" },              // Tier 2
-            new[] { "TangFish_01", "TangFish_02", "TangFish_03", "TangFish_04",
-                    "TangFish_06", "TangFish_07", "TangFish_08" },                                                 // Tier 3
-            new[] { "Koi_Fish_01", "Koi_Fish_02", "Koi_Fish_03", "Koi_Fish_04" },                                  // Tier 4
-            new[] { "ParrotFish_01", "ParrotFish_02", "ParrotFish_03", "ParrotFish_04" },                           // Tier 5
+                "ButterFlyFish_05", "ButterFlyFish_06", "ButterFlyFish_07", "ButterFlyFish_08", "Moor_Fish_01",
+                "Moor_Fish_02", "FileFish_01", "AngelFish_01", "AngelFish_02", "AngelFish_03", "AngelFish_04",
+                "AngelFish_05", "AngelFish_06", "AngelFish_07" },
+            // Tier 3 - tangs, surgeon, wrasse, mid angels
+            new[] { "TangFish_01", "TangFish_02", "TangFish_03", "TangFish_04", "TangFish_06", "TangFish_07",
+                "TangFish_08", "GemTang_Fish_01", "GemTang_Fish_02", "GemTang_Fish_03", "GemTang_Fish_04",
+                "SurgeonFish_01", "SurgeonFish_02", "WrasseFish_01", "WrasseFish_02", "WrasseFish_03",
+                "WrasseFish_04", "AngelFish_08", "AngelFish_09", "AngelFish_10", "AngelFish_11",
+                "AngelFish_12", "AngelFish_13", "AngelFish_14" },
+            // Tier 4 - koi, discus, clown trigger, largest angels
+            new[] { "Koi_Fish_01", "Koi_Fish_02", "Koi_Fish_03", "Koi_Fish_04", "Symphysodem_01", "Symphysodem_02",
+                "Symphysodem_03", "Symphysodem_04", "ClownTrigger_01", "ClownTrigger_02", "AngelFish_15",
+                "AngelFish_16", "AngelFish_17", "AngelFish_18", "AngelFish_19", "AngelFish_20" },
+            // Tier 5 - parrotfish and the spare boss-species variants
+            new[] { "ParrotFish_01", "ParrotFish_02", "ParrotFish_03", "ParrotFish_04", "ArowanaFish_02",
+                "ArowanaFish_03", "ArowanaFish_04", "StingRay_02", "FlowerHorn_Fish_02", "Lion_Fish_02",
+                "PufferFish_02", "QueenTrigger_02" },
         };
 
+        // Only a fallback: used if a visual prefab somehow reaches the spawner with no animator
+        // of its own. The per-variant controllers are what actually drive these fish.
         string[] tierSpecies = { "GuppyFish", "ClownFish", "ButterflyFish", "TangFish", "Koi_Fish", "ParrotFish" };
 
         config.tierEntries = new FishTierConfig.TierEntry[tierFbxNames.Length];
@@ -202,14 +227,38 @@ public static class FrenzyWorldSetup
         }
 
         // Boss entries: level -> species
-        string[] bossNames = { "ArowanaFish_01", "StingRay_01", "FlowerHorn_Fish_01" };
-        string[] bossSpecies = { "ArowanaFish", "StingRay", "FlowerHorn_Fish" };
+        // One per level, paired with that level's world. Levels 7-12 use species that are also
+        // ordinary tier fish - you meet a normal-sized one first, then the level's king of the
+        // same species at 1.5x with a gold marker over it.
+        string[] bossNames =
+        {
+            "ArowanaFish_01", "StingRay_01", "FlowerHorn_Fish_01",
+            "Lion_Fish_01", "PufferFish_01", "QueenTrigger_01",
+            "ClownTrigger_01", "Symphysodem_01", "Moor_Fish_01",
+            "BettaFish_01", "WrasseFish_01", "GemTang_Fish_01",
+        };
+        string[] bossSpecies =
+        {
+            "ArowanaFish", "StingRay", "FlowerHorn_Fish",
+            "Lion_Fish", "PufferFish", "QueenTrigger",
+            "ClownTrigger", "Symphysodem", "Moor_Fish",
+            "BettaFish", "WrasseFish", "GemTang_Fish",
+        };
         // Shown on the level banner ("Level 1: Arowana"), so these are the species as a player would say
         // it - not the prefab name.
-        string[] bossDisplayNames = { "Arowana", "Sting Ray", "Flowerhorn" };
+        string[] bossDisplayNames =
+        {
+            "Arowana", "Sting Ray", "Flowerhorn",
+            "Lionfish", "Pufferfish", "Queen Triggerfish",
+            // Named from what the models actually look like. Moor_Fish is a fancy-tailed goldfish, not
+            // the black-and-yellow Moorish idol its filename suggests, and WrasseFish is a generic reef
+            // wrasse rather than the specific Napoleon - so neither claims a species it is not.
+            "Clown Triggerfish", "Discus", "Moor",
+            "Betta", "Wrasse", "Gem Tang",
+        };
 
-        config.bossEntries = new FishTierConfig.BossEntry[3];
-        for (int i = 0; i < 3; i++)
+        config.bossEntries = new FishTierConfig.BossEntry[bossNames.Length];
+        for (int i = 0; i < bossNames.Length; i++)
         {
             var boss = new FishTierConfig.BossEntry();
             boss.level = i + 1;

@@ -25,6 +25,7 @@ public class LevelStartIntro : MonoBehaviour
     private GameObject _uiRoot;
     private System.Action _onStarted;
     private bool _acceptingInput;
+    private CanvasGroup _titleGroup;
 
     private static LevelStartIntro _current;
 
@@ -95,7 +96,9 @@ public class LevelStartIntro : MonoBehaviour
 
         if (continuingFromOverworld)
         {
-            // The player already chose to dive in on the overworld; do not ask twice.
+            // The player already chose to dive in on the overworld, so there is no button - but they
+            // still get told where they have landed.
+            BuildTitleCard(level);
             StartCoroutine(ZoomIn());
             return;
         }
@@ -103,7 +106,8 @@ public class LevelStartIntro : MonoBehaviour
         BuildUI(level);
     }
 
-    private void BuildUI(int level)
+    /// <summary>The overlay root, on the level's canvas. Creates a canvas only if the scene has none.</summary>
+    private void EnsureUIRoot(string name)
     {
         Canvas canvas = UITheme.FindSceneCanvas();
         if (canvas == null)
@@ -117,10 +121,17 @@ public class LevelStartIntro : MonoBehaviour
             go.AddComponent<GraphicRaycaster>();
         }
 
-        _uiRoot = new GameObject("LevelStartIntro");
+        _uiRoot = new GameObject(name);
         _uiRoot.transform.SetParent(canvas.transform, false);
         UITheme.Stretch(_uiRoot, Vector2.zero, Vector2.one);
+    }
 
+    /// <summary>
+    /// Which level this is, which world it wears, and which boss ends it. Shared by both ways in: the
+    /// Dive In screen builds it with a button under it, the fly-down from the overworld builds it alone.
+    /// </summary>
+    private void BuildBanner(int level)
+    {
         // Banner only - no full-screen dim, because the point is to show off the globe behind it.
         var banner = new GameObject("Banner");
         banner.transform.SetParent(_uiRoot.transform, false);
@@ -144,7 +155,8 @@ public class LevelStartIntro : MonoBehaviour
         // levels past the last boss entry have no name for theirs - so the number takes back whatever
         // room is going rather than leaving the plate with a gap in it.
         string worldName = WorldThemes.ForLevel(level)?.name ?? "";
-        string bossName = FishTierConfig.BossNameForLevel(level);
+        // Only name a boss the level actually spawns - see LevelGoals.RequiresBoss.
+        string bossName = LevelGoals.RequiresBoss(level) ? FishTierConfig.BossNameForLevel(level) : "";
         bool hasWorld = !string.IsNullOrEmpty(worldName);
         bool hasBoss = !string.IsNullOrEmpty(bossName);
 
@@ -173,6 +185,23 @@ public class LevelStartIntro : MonoBehaviour
                 new Vector2(0.05f, 0.12f), new Vector2(0.95f, 0.42f), FontStyle.Bold);
         }
 
+    }
+
+    /// <summary>The full opening screen: the banner, the controls, and a button that waits for you.</summary>
+    private void BuildUI(int level)
+    {
+        EnsureUIRoot("LevelStartIntro");
+        BuildBanner(level);
+
+        // What this level actually asks for. Sits between the banner and the controls, because it is the
+        // one thing you need before diving in that the banner does not already say.
+        LevelGoal[] goals = LevelGoals.ForLevel(level);
+        string objective = goals.Length == 1
+            ? goals[0].Describe()
+            : string.Join("   +   ", System.Array.ConvertAll(goals, g => g.Describe()));
+        UITheme.CreateText(_uiRoot.transform, "Objective", objective, 34, UITheme.VictoryAccent,
+            new Vector2(0.15f, 0.545f), new Vector2(0.85f, 0.605f), FontStyle.Bold);
+
         // This screen already waits as long as you like, with nothing but empty water under the banner -
         // so the controls go here rather than staying buried in the README.
         UITheme.CreateControlsLegend(_uiRoot.transform, new Vector2(820f, 300f), new Vector2(0f, -90f));
@@ -184,6 +213,27 @@ public class LevelStartIntro : MonoBehaviour
             new Vector2(0.30f, 0.085f), new Vector2(0.70f, 0.125f));
 
         _acceptingInput = true;
+    }
+
+    /// <summary>
+    /// The banner alone, with nothing to press, for the fly-down that follows the overworld's Dive In.
+    ///
+    /// That path used to show nothing at all - it skipped straight to the zoom on the grounds that the
+    /// player had already chosen to dive in, which is right about the *button* and wrong about the
+    /// *information*. Arriving somewhere new is exactly when you want to know which world you are in and
+    /// which boss ends it, and it was the only way into a level that never said.
+    /// </summary>
+    private void BuildTitleCard(int level)
+    {
+        EnsureUIRoot("LevelStartTitle");
+
+        // Nothing here is interactive, and the fly-down is already under way - so it must never eat a
+        // click, and it fades itself out as the camera arrives.
+        _titleGroup = _uiRoot.AddComponent<CanvasGroup>();
+        _titleGroup.interactable = false;
+        _titleGroup.blocksRaycasts = false;
+
+        BuildBanner(level);
     }
 
     /// <summary>
@@ -232,7 +282,12 @@ public class LevelStartIntro : MonoBehaviour
         while (elapsed < zoomSeconds)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / zoomSeconds));
+            float k = Mathf.Clamp01(elapsed / zoomSeconds);
+            float t = Mathf.SmoothStep(0f, 1f, k);
+
+            // Hold the title card while the camera is still high, then fade it as the water comes up.
+            if (_titleGroup != null)
+                _titleGroup.alpha = 1f - Mathf.Clamp01((k - 0.45f) / 0.45f);
             // Slerp about the globe centre so the camera arcs down rather than cutting through the planet.
             _camera.transform.position = Vector3.Slerp(startPos - centre, endPos - centre, t) + centre;
             _camera.transform.rotation = Quaternion.Slerp(startRot, endRot, t);

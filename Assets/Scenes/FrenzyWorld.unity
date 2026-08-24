@@ -151,6 +151,7 @@ MonoBehaviour:
   radius: 60
   oceanFloorDepth: 2
   showGizmo: 0
+  atmosphereScale: 1.09
 --- !u!4 &164487145
 Transform:
   m_ObjectHideFlags: 0
@@ -346,7 +347,9 @@ MonoBehaviour:
   bossTierBase: 3
   showOverworldBetweenLevels: 1
   showLevelStartIntro: 1
+  threatTinting: 1
   bossDeathSequence: 1
+  startLevel: 1
   gameOverPanel: {fileID: 0}
   victoryPanel: {fileID: 0}
   aiFishPrefabForSetup: {fileID: 4534516062064806840, guid: 5530db5cda8fb4eee883944407eb25cb, type: 3}
@@ -1055,6 +1058,8 @@ MonoBehaviour:
   eatCooldown: 0.2
   fishRequiredToGrow: 3
   spawnInvincibilityDuration: 2.5
+  spawnBlinkPeriod: 0.26
+  spawnBlinkVisibleFraction: 0.62
   bounceOffDistance: 2.5
   landedOnTopGraceTime: 0.2
   bounceSmoothDuration: 0.12

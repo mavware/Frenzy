@@ -93,6 +93,28 @@ public class EditorGlobeSceneAssets : IGlobeSceneAssets
         DynamicGI.UpdateEnvironment();
     }
 
+    /// <summary>
+    /// The shell is generated, never authored, so unlike the water there is no shared asset to protect -
+    /// but the scene stores it as an embedded material, so reuse the one that is already there rather
+    /// than orphaning a new one on every Setup Scene.
+    /// </summary>
+    public void ApplyAtmosphereMaterial(Renderer renderer, WorldTheme theme)
+    {
+        if (renderer == null || theme == null) return;
+
+        Shader shader = Shader.Find(RuntimeGlobeSceneAssets.AtmosphereShader);
+        if (shader == null) return;
+
+        Material material = renderer.sharedMaterial;
+        if (material == null || material.shader != shader || EditorUtility.IsPersistent(material))
+        {
+            material = new Material(shader) { name = "GlobeAtmosphere" };
+            renderer.sharedMaterial = material;
+        }
+        WorldThemes.ApplyToAtmosphere(material, WorldThemes.Authored);
+        EditorUtility.SetDirty(renderer);
+    }
+
     public void ApplyGlobeMesh(GameObject target)
     {
         if (target == null) return;

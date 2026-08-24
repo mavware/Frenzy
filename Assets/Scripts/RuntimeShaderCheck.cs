@@ -21,6 +21,7 @@ public static class RuntimeShaderCheck
         "Universal Render Pipeline/Unlit",
         "Universal Render Pipeline/Lit",
         RuntimeGlobeSceneAssets.OceanWaterShader,
+        // RuntimeGlobeSceneAssets.AtmosphereShader,   // rim scatter is disabled - see GlobeSceneBuilder
         GlobeSkybox.ShaderName,
     };
 

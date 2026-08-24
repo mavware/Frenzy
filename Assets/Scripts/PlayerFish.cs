@@ -238,6 +238,9 @@ public class PlayerFish : MonoBehaviour
         {
             jumpStartTime = Time.time;
             SoundManager.Play(GameSound.JumpStart);
+            // Still at zero jump offset this frame, so transform.position is the point on the water the
+            // fish is leaving - which is where the splash belongs, not where the fish ends up.
+            SplashHere(WaterFX.Config?.jumpOff);
         }
     }
 
@@ -327,8 +330,26 @@ public class PlayerFish : MonoBehaviour
         SoundManager.SetLoop(GameSound.Swimming, moving && !airborne && !isDead);
 
         if (_wasAirborne && !airborne)
+        {
             SoundManager.Play(GameSound.JumpLand);
+            // UpdateJump has already zeroed the offset by the time this runs, so the fish is back on the
+            // surface and its position is the impact point. This also covers a bounce off a larger fish,
+            // which sets jumpStartTime without ever playing JumpStart - knocked out of the water still
+            // comes back down into it.
+            SplashHere(WaterFX.Config?.land);
+        }
         _wasAirborne = airborne;
+    }
+
+    /// <summary>
+    /// A splash on the water beneath the player, tipped onto the globe's surface normal and scaled by how
+    /// big the fish currently is.
+    /// </summary>
+    private void SplashHere(WaterFXConfig.Entry entry)
+    {
+        if (entry == null || sphericalMovement == null) return;
+        WaterFX.PlayOneShot(entry, transform.position, sphericalMovement.PositionOnSphere,
+            Mathf.Clamp(fish != null ? fish.CurrentScale : 1f, 0.5f, 4f));
     }
 
     /// <summary>
@@ -396,6 +417,8 @@ public class PlayerFish : MonoBehaviour
             _growthProgress = 0;
             fish.SetSizeTier(fish.SizeTier + 1);
             SoundManager.Play(GameSound.Grow);
+            if (GameManager.Instance != null)
+                GameManager.Instance.OnPlayerGrew();
         }
     }
 
@@ -416,6 +439,8 @@ public class PlayerFish : MonoBehaviour
             {
                 BounceOffLargerFish(other);
                 SoundManager.Play(GameSound.BounceOffLarger);
+                if (GameManager.Instance != null)
+                    GameManager.Instance.OnPlayerBounced(other);
                 return;
             }
 

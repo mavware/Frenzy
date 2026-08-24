@@ -61,7 +61,7 @@ PrefabInstance:
       addedObject: {fileID: 8875491876891229432}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 8043028d0edc6417dbdfc6bf82b00947, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 1428358392366614803}
+      addedObject: {fileID: 5303714151355959279}
   m_SourcePrefab: {fileID: 100100000, guid: 8043028d0edc6417dbdfc6bf82b00947, type: 3}
 --- !u!1 &6791589639722480116 stripped
 GameObject:
@@ -82,7 +82,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AIFishVisualSettings
   meshScale: 52.90674
   visualRotationEuler: {x: 0, y: 0, z: 0}
---- !u!95 &1428358392366614803
+--- !u!95 &5303714151355959279
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0

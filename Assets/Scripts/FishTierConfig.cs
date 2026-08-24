@@ -48,12 +48,33 @@ public class FishTierConfig : ScriptableObject
         return null;
     }
 
-    /// <summary>Find the BossEntry for the given level, or null.</summary>
+    /// <summary>
+    /// The boss for a level. Authored levels match exactly; past the last authored one the list cycles,
+    /// the way <see cref="WorldThemes.ForLevel"/> does, so a long run keeps naming its bosses instead of
+    /// falling through to an anonymous tier fish with a blank banner.
+    ///
+    /// A level *inside* the authored range with no entry is a genuine gap and still returns null - only
+    /// levels past the end wrap. Entries carry their own <c>level</c> field rather than being positional,
+    /// so this cannot just index the array.
+    /// </summary>
     public BossEntry GetBossEntry(int level)
     {
-        if (bossEntries == null) return null;
+        if (bossEntries == null || bossEntries.Length == 0) return null;
+
         foreach (var e in bossEntries)
-            if (e.level == level) return e;
+            if (e != null && e.level == level) return e;
+
+        int highest = 0;
+        foreach (var e in bossEntries)
+            if (e != null && e.level > highest) highest = e.level;
+        if (highest <= 0) return null;
+
+        // Inside the authored range and unmatched: a hole someone left, not the end of the list.
+        if (level >= 1 && level <= highest) return null;
+
+        int wrapped = ((level - 1) % highest + highest) % highest + 1;   // negative-safe
+        foreach (var e in bossEntries)
+            if (e != null && e.level == wrapped) return e;
         return null;
     }
 
@@ -70,11 +91,19 @@ public class FishTierConfig : ScriptableObject
         return entry.visualPrefab != null ? PrettifyPrefabName(entry.visualPrefab.name) : string.Empty;
     }
 
+    /// <summary>
+    /// Which boss entry a level uses. **Bosses belong to globes, not to levels.** A globe spans several
+    /// levels and only its last one is a boss fight, so entry 1 is the first region's boss, entry 2 the
+    /// second's, and so on - keying them by absolute level instead would hand each region whichever entry
+    /// its final level number happened to land on.
+    /// </summary>
+    public static int BossSlotForLevel(int level) => WorldThemes.WorldIndexForLevel(level) + 1;
+
     /// <summary>Convenience for callers that only need the name and have no config reference.</summary>
     public static string BossNameForLevel(int level)
     {
         var config = Resources.Load<FishTierConfig>("FishTierConfig");
-        return config != null ? config.GetBossName(level) : string.Empty;
+        return config != null ? config.GetBossName(BossSlotForLevel(level)) : string.Empty;
     }
 
     /// <summary>"ArowanaFish_01" -> "Arowana Fish". Drops the variant suffix and splits camel case.</summary>

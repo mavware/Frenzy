@@ -174,6 +174,8 @@ public class Bird : MonoBehaviour
 
     public void OnEatenBy(Fish eater)
     {
+        Vector3 radialUp = sphericalMovement != null ? sphericalMovement.PositionOnSphere : Vector3.up;
+        WaterFX.PlayOneShot(WaterFX.Config?.eaten, transform.position, radialUp, Fish.SizeBasisFor(BodyRadius));
         Destroy(gameObject);
     }
 }

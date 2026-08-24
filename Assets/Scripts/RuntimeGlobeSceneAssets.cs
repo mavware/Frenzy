@@ -8,6 +8,7 @@ public class RuntimeGlobeSceneAssets : IGlobeSceneAssets
 {
     public const string OceanWaterShader = "Universal Render Pipeline/Ocean Water";
     public const string LitShader = "Universal Render Pipeline/Lit";
+    public const string AtmosphereShader = "Universal Render Pipeline/Globe Atmosphere";
     public const string PlayerVisualResource = "PlayerVisual";
     public const string PlayerAnimatorResource = "PlayerFishAnimator";
 
@@ -129,6 +130,21 @@ public class RuntimeGlobeSceneAssets : IGlobeSceneAssets
         // Ambient mode is Skybox, and re-tinting an already-assigned material does not re-project the
         // ambient probe on its own.
         DynamicGI.UpdateEnvironment();
+    }
+
+    public void ApplyAtmosphereMaterial(Renderer renderer, WorldTheme theme)
+    {
+        if (renderer == null || theme == null) return;
+
+        Shader shader = Shader.Find(AtmosphereShader);
+        if (shader == null) return;   // no glow rather than a magenta shell
+
+        // Per-instance, so re-dressing it each level cannot write through to anything shared.
+        Material material = renderer.sharedMaterial != null && renderer.sharedMaterial.shader == shader
+            ? renderer.material
+            : new Material(shader);
+        WorldThemes.ApplyToAtmosphere(material, theme);
+        renderer.material = material;
     }
 
     public void ApplyGlobeMesh(GameObject target) => GlobeSphereMesh.Apply(target);

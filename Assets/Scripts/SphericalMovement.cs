@@ -192,6 +192,12 @@ public class SphericalMovement : MonoBehaviour
             _forwardTangent = Vector3.ProjectOnPlane(transform.forward, _positionOnSphere).normalized;
     }
 
+    /// <summary>
+    /// How far above the surface a jump currently holds this object. Zero while swimming, so it doubles
+    /// as "is this thing actually in the water" - which is what the wake asks before leaving any.
+    /// </summary>
+    public float JumpOffset => _jumpOffset;
+
     /// <summary>Set radial offset above the surface (e.g. for jump). 0 = on surface.</summary>
     public void SetJumpOffset(float offset)
     {

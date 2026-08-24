@@ -244,8 +244,25 @@ public class Fish : MonoBehaviour
 
     public virtual void OnEatenBy(Fish eater)
     {
-        // Override for effects, score, etc.
+        // Something the size of this fish just went down: leave a puff where it was. Destroy is deferred
+        // to the end of the frame, but the burst is spawned from the position now, so it does not matter
+        // that this object is on its way out.
+        Vector3 radialUp = sphericalMovement != null ? sphericalMovement.PositionOnSphere : Vector3.up;
+        WaterFX.PlayOneShot(WaterFX.Config?.eaten, transform.position, radialUp, SizeBasisFor(BodyRadius));
         Destroy(gameObject);
+    }
+
+    /// <summary>
+    /// A bigger meal makes a bigger burst. Body radius is divided down to a multiplier near 1 for an
+    /// ordinary fish, so the scale configured on the effect stays the value you actually see.
+    ///
+    /// The floor is 1 rather than something smaller: the smallest fish are a third of a body radius, and
+    /// scaling their burst down in proportion took it to five pixels on screen. A guppy still gets a
+    /// smaller puff than a boss, but never one too small to notice.
+    /// </summary>
+    public static float SizeBasisFor(float bodyRadius)
+    {
+        return Mathf.Clamp(bodyRadius / 1.5f, 1f, 3f);
     }
 
 #if UNITY_EDITOR

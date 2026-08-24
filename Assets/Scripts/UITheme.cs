@@ -225,7 +225,7 @@ public static class UITheme
         new Control("A / D", "Turn"),
         new Control("Space", "Dash"),
         new Control("Shift", "Jump"),
-        new Control("Enter", "Fish colour"),
+        // new Control("Enter", "Fish colour"),   // restore with PlayerColorMenu.Bootstrap
         new Control("M", "Mute sound"),
         new Control("Esc", "Pause"),
     };

@@ -31,6 +31,9 @@ public interface IGlobeSceneAssets
     /// <summary>Put the seafloor material on the ocean floor sphere. Called on every build, not just a new one.</summary>
     void ApplyFloorMaterial(Renderer renderer, WorldTheme theme);
 
+    /// <summary>Put the atmosphere glow on the shell that sits just outside the globe.</summary>
+    void ApplyAtmosphereMaterial(Renderer renderer, WorldTheme theme);
+
     /// <summary>
     /// Put this level's sky in RenderSettings, with the ambient that follows from it. The two callers
     /// differ sharply: runtime tints a Material it owns for the whole session, because writing to the
@@ -60,6 +63,8 @@ public static class GlobeSceneBuilder
     public const string GlobeName = "Globe";
     public const string WaterVisualName = "GlobeVisual";
     public const string FloorVisualName = "OceanFloorVisual";
+    /// <summary>The glow shell just outside the water. Visual only - nothing in gameplay looks for it.</summary>
+    public const string AtmosphereVisualName = "GlobeAtmosphere";
     public const string PlayerName = "Player";
     public const string VisualName = "Visual";
     public const string GameManagerName = "GameManager";
@@ -142,6 +147,22 @@ public static class GlobeSceneBuilder
             water = CreateGlobeSphere(assets, WaterVisualName, globe).transform;
         assets.ApplyWaterMaterial(water.GetComponent<Renderer>(), waterIsNew, options.theme);
 
+        // RIM SCATTER - DISABLED. This block is the only thing that creates the glow shell, so commenting
+        // it out is the whole switch: nothing else calls ApplyAtmosphereMaterial, GlobeArena's scaling
+        // step simply finds nothing, and the shader is left in place unused.
+        //
+        // The tidy-up below is part of the disable, not part of the effect: a shell created by an earlier
+        // build would otherwise linger in the scene and keep glowing with no code left to own it. Delete
+        // it when re-enabling.
+        Transform stale = globe.Find(AtmosphereVisualName);
+        if (stale != null) assets.DestroyObject(stale.gameObject);
+
+        // Transform air = globe.Find(AtmosphereVisualName);
+        // if (air == null)
+        //     air = CreateGlobeSphere(assets, AtmosphereVisualName, globe).transform;
+        // assets.ApplyAtmosphereMaterial(air.GetComponent<Renderer>(), options.theme);
+        // assets.ApplyGlobeMesh(air.gameObject);
+
         // Both spheres get the even-UV globe mesh. The water samples its UVs from the mesh, and Unity's
         // primitive Sphere pinches those to a point at each pole.
         assets.ApplyGlobeMesh(water.gameObject);
@@ -205,6 +226,15 @@ public static class GlobeSceneBuilder
             player.AddComponent<Fish>();
             player.AddComponent<PlayerFish>();
         }
+
+        // A bubble trail behind the player. Added every build rather than only on creation, so an
+        // authored scene that predates the effect picks it up too.
+        if (player.GetComponent<SwimTrail>() == null)
+            player.AddComponent<SwimTrail>();
+
+        // The wake on the surface, which is a separate thing from the bubbles in the water above it.
+        if (player.GetComponent<RippleWake>() == null)
+            player.AddComponent<RippleWake>();
 
         var fish = player.GetComponent<Fish>();
         if (fish != null && fish.SizeTier < 1)

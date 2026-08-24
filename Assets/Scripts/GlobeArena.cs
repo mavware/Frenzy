@@ -16,6 +16,8 @@ public class GlobeArena : MonoBehaviour
     [Tooltip("Depth of ocean floor below water surface (world units).")]
     [SerializeField] private float oceanFloorDepth = 0.8f;
     [SerializeField] private bool showGizmo = true;
+    [Tooltip("How far the atmosphere glow shell sits outside the water surface, as a multiple of radius.")]
+    [SerializeField] private float atmosphereScale = 1.07f;
 
     public float Radius => radius;
     public void SetRadius(float r) { radius = Mathf.Max(0.1f, r); UpdateVisualScale(); }
@@ -34,6 +36,9 @@ public class GlobeArena : MonoBehaviour
             float floorRadius = Mathf.Max(0.1f, radius - oceanFloorDepth);
             floor.localScale = Vector3.one * (floorRadius * 2f);
         }
+        Transform air = transform.Find(GlobeSceneBuilder.AtmosphereVisualName);
+        if (air != null)
+            air.localScale = Vector3.one * (radius * 2f * Mathf.Max(1.001f, atmosphereScale));
     }
 
     /// <summary>Projects a world position onto the globe surface. Returns position on surface.</summary>

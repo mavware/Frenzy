@@ -213,6 +213,12 @@ public class BossDeathSequence : MonoBehaviour
         if (explosionPrefab != null)
             Instantiate(explosionPrefab, _boss.transform.position, _boss.transform.rotation);
 
+        // The boss bypasses Fish.OnEatenBy - this sequence owns removing it - so its burst is fired here
+        // or it would be the one death in the game with nothing left behind.
+        var movement = _boss.GetComponent<SphericalMovement>();
+        Vector3 radialUp = movement != null ? movement.PositionOnSphere : Vector3.up;
+        WaterFX.PlayOneShot(WaterFX.Config?.bossEaten, _boss.transform.position, radialUp);
+
         Destroy(_boss.gameObject);
         _boss = null;
     }

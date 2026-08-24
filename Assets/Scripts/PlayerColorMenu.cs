@@ -15,6 +15,9 @@ using UnityEngine.InputSystem;
 /// RuntimeInitializeOnLoadMethod means both forms get the menu with nothing wired at all.
 ///
 /// The choice is stored in PlayerPrefs, so it survives the scene reload that every level change does.
+///
+/// CURRENTLY DISABLED - see the commented-out Bootstrap below. The class is left intact because five
+/// other scripts guard on PlayerColorMenu.IsOpen, which still compiles and now always returns false.
 /// </summary>
 public class PlayerColorMenu : MonoBehaviour
 {
@@ -80,14 +83,21 @@ public class PlayerColorMenu : MonoBehaviour
         _instance = null;
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void Bootstrap()
-    {
-        if (_instance != null) return;
-        _instance = FindFirstObjectByType<PlayerColorMenu>();
-        if (_instance == null)
-            _instance = new GameObject("PlayerColorMenu").AddComponent<PlayerColorMenu>();
-    }
+    // DISABLED. This is the only thing that ever creates the colour menu - nothing references the class
+    // except through IsOpen, and it is not in the saved scene - so commenting this out is the whole
+    // switch. IsOpen keeps compiling and simply always answers false, which is exactly what the guards in
+    // PlayerFish, PauseMenu, LevelStartIntro, SubmitKey and GoalTracker want to hear.
+    //
+    // Uncomment to bring it back; the Enter binding also needs restoring in UITheme.Controls.
+    //
+    // [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    // private static void Bootstrap()
+    // {
+    //     if (_instance != null) return;
+    //     _instance = FindFirstObjectByType<PlayerColorMenu>();
+    //     if (_instance == null)
+    //         _instance = new GameObject("PlayerColorMenu").AddComponent<PlayerColorMenu>();
+    // }
 
     private void Awake()
     {

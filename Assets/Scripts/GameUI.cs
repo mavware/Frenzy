@@ -24,6 +24,8 @@ public class GameUI : MonoBehaviour
     private Text tierText;
     private Text bossText;
     private Text mutedText;
+    private readonly List<Text> goalLines = new List<Text>();
+    private GameObject goalStrip;
     private RectTransform pipsRow;
     private readonly List<Image> pips = new List<Image>();
     private PlayerFish player;
@@ -54,6 +56,8 @@ public class GameUI : MonoBehaviour
         tierText = null;
         bossText = null;
         mutedText = null;
+        goalStrip = null;
+        goalLines.Clear();
         pipsRow = null;
         pips.Clear();
         player = null;
@@ -163,6 +167,66 @@ public class GameUI : MonoBehaviour
         if (player == null) player = PlayerFish.Current;
         UpdateTierReadout();
         UpdateGrowthPips();
+        UpdateGoals();
+    }
+
+    /// <summary>
+    /// What this level actually asks of you, and how far along you are. The tier readout above says what
+    /// can eat you; this says what ends the level - they are different questions and both need answering.
+    /// </summary>
+    private void UpdateGoals()
+    {
+        if (goalStrip == null) return;
+
+        GoalTracker tracker = gameManager.Goals;
+        if (tracker == null) { goalStrip.SetActive(false); return; }
+
+        LevelGoal[] goals = tracker.Goals;
+        if (goalLines.Count != goals.Length)
+            BuildGoalLines(goals.Length);
+
+        goalStrip.SetActive(true);
+        for (int i = 0; i < goalLines.Count && i < goals.Length; i++)
+        {
+            int done = tracker.ProgressAt(i);
+            bool met = done >= goals[i].count;
+            goalLines[i].text = goals[i].ShortLabel() + "   " + done + " / " + goals[i].count + (met ? "   \u2713" : "");
+            goalLines[i].color = met
+                ? UITheme.VictoryAccent
+                : new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.9f);
+        }
+    }
+
+    private void BuildGoalLines(int count)
+    {
+        foreach (Text line in goalLines)
+            if (line != null) Destroy(line.gameObject);
+        goalLines.Clear();
+
+        const float lineHeight = 30f;
+        var stripRt = goalStrip.GetComponent<RectTransform>();
+        stripRt.sizeDelta = new Vector2(stripRt.sizeDelta.x, 14f + lineHeight * count);
+
+        for (int i = 0; i < count; i++)
+        {
+            Text line = UITheme.CreateText(goalStrip.transform, "Goal" + i, "", 24, UITheme.Foam,
+                Vector2.zero, Vector2.zero, FontStyle.Bold);
+            var rt = line.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(stripRt.sizeDelta.x - 28f, lineHeight);
+            rt.anchoredPosition = new Vector2(16f, -7f - i * lineHeight);
+            line.alignment = TextAnchor.MiddleLeft;
+            goalLines.Add(line);
+        }
+
+        // The strip grows with the number of goals, so anything under it has to move with it rather than
+        // sit at a hardcoded offset that only happens to clear a one-goal level.
+        if (mutedText != null)
+        {
+            var mutedRt = mutedText.GetComponent<RectTransform>();
+            mutedRt.anchoredPosition = new Vector2(28f, stripRt.anchoredPosition.y - stripRt.sizeDelta.y - 10f);
+        }
     }
 
     /// <summary>
@@ -178,6 +242,15 @@ public class GameUI : MonoBehaviour
         int playerTier = PlayerFish.CurrentTier;
 
         tierText.text = playerTier >= 0 ? "Tier " + playerTier : "Tier -";
+
+        // Nothing to count down to on a level with no boss - the goal strip below says what to do
+        // instead, and a "Boss 5" that refers to no fish in the water is a lie.
+        if (!gameManager.LevelHasBoss)
+        {
+            bossText.text = "";
+            return;
+        }
+
         if (playerTier >= bossTier)
         {
             // Ties go to the player, so reaching the boss's tier is enough to eat it.
@@ -369,7 +442,21 @@ public class GameUI : MonoBehaviour
             new Vector2(0.50f, 0.08f), new Vector2(0.955f, 0.46f));
         score.alignment = TextAnchor.MiddleRight;
 
-        // Sits under the pill and only appears while muted, so the M key is never a silent mystery.
+        // The level's objectives, directly under the pill.
+        goalStrip = new GameObject("GoalStrip");
+        goalStrip.transform.SetParent(uiRoot.transform, false);
+        var stripBg = goalStrip.AddComponent<Image>();
+        stripBg.sprite = UITheme.RoundedRect;
+        stripBg.type = Image.Type.Sliced;
+        stripBg.color = new Color(UITheme.DeepWater.r, UITheme.DeepWater.g, UITheme.DeepWater.b, 0.55f);
+        stripBg.raycastTarget = false;
+        var stripRt = goalStrip.GetComponent<RectTransform>();
+        stripRt.anchorMin = stripRt.anchorMax = new Vector2(0, 1);
+        stripRt.pivot = new Vector2(0, 1);
+        stripRt.sizeDelta = new Vector2(300, 44);
+        stripRt.anchoredPosition = new Vector2(24, -136);
+
+        // Sits under the goal strip and only appears while muted, so the M key is never a silent mystery.
         mutedText = UITheme.CreateText(uiRoot.transform, "MutedNotice", "Sound off  (M)", 24,
             new Color(UITheme.Foam.r, UITheme.Foam.g, UITheme.Foam.b, 0.7f),
             Vector2.zero, Vector2.zero);
@@ -377,7 +464,7 @@ public class GameUI : MonoBehaviour
         mutedRt.anchorMin = mutedRt.anchorMax = new Vector2(0, 1);
         mutedRt.pivot = new Vector2(0, 1);
         mutedRt.sizeDelta = new Vector2(260, 34);
-        mutedRt.anchoredPosition = new Vector2(28, -136);
+        mutedRt.anchoredPosition = new Vector2(28, -214);
         mutedText.alignment = TextAnchor.MiddleLeft;
         mutedText.enabled = SoundManager.IsMuted;
 
